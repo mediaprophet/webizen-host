@@ -5,7 +5,7 @@
 **Depends On:** [`WP-04`](./WP-04-native-qapp-runtime-and-three-tier-sandbox.md), [`WP-07`](./WP-07-permissive-commons-micropayments-and-dlt.md)  
 **Target Repositories & Crates:**  
 - `qualiaDB`: `crates/poet/`, `crates/qualia-cli/`, `crates/qualia-client-core/src/mail/`, `crates/qualia-core-db/src/crypto/`  
-- `rust-app-framework`: Dioxus / Poet desktop, web (WASM), and native UI components  
+- `aether` (formerly `rust-app-framework`): Dioxus / Poet desktop, web (WASM), and native UI components  
 - `webizen-host`: `crates/webizen-host-ui/`, `crates/webizen-host-installer/`  
 
 ---

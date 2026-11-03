@@ -1,6 +1,6 @@
 # Webizen-Host: Comprehensive Retail-Readiness Forensic Audit Report & Phased Swarm Implementation Plan
 
-_Date: 2026-10-27 | Workspace: `C:\github\webizen-host` (linked with `c:\github\qualiaDB` & `c:\github\rust-app-framework`)_  
+_Date: 2026-10-27 | Workspace: `C:\github\webizen-host` (linked with `c:\github\qualiaDB` & `c:\github\aether`)_  
 _Current Verified Baseline: `WP-01` through `WP-25` (`9` crates, `46` `.rs` files all strictly `< 500` lines, `77/77` workspace tests passing, `0` forbidden nomenclature occurrences)_
 
 ---

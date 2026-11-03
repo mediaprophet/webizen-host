@@ -2,7 +2,7 @@
 
 **Program ID:** `IMPL-WEBIZEN-VPS-0.0.40`  
 **Specification Baseline:** [`webizen_qualiadb_vps_hosting_specification.md`](../webizen_qualiadb_vps_hosting_specification.md) & [`project definitions.md`](../project%20definitions.md)  
-**Codebase Baseline:** QualiaDB `0.0.40-dev` (`c:\github\qualiaDB`), Qualia App Framework (`c:\github\rust-app-framework`), and `webizen-host` (`c:\github\webizen-host`)  
+**Codebase Baseline:** QualiaDB `0.0.40-dev` (`c:\github\qualiaDB`), Aether (`c:\github\aether`), and `webizen-host` (`c:\github\webizen-host`)  
 **Last Updated:** 2026-10-26  
 
 ---

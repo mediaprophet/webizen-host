@@ -3,7 +3,7 @@
 **Work Package ID:** `WP-08B` (Detailed UI/UX & Functional Page Specification for [`WP-08`](./WP-08-poet-admin-workbench-and-turnkey-installer.md))  
 **Target Repositories & Crates:**  
 - `webizen-host`: `crates/webizen-host-workbench/` (`src/persona_ui.rs`, `assets/index.html`)  
-- `rust-app-framework`: Dioxus / Poet desktop, web (WASM), and native UI components  
+- `aether` (formerly `rust-app-framework`): Dioxus / Poet desktop, web (WASM), and native UI components  
 - `qualiaDB`: `crates/poet/`, `crates/qualia-cli/`  
 
 ---
