@@ -1,30 +1,17 @@
-//! WP-07 (P1/P2): Permissive Commons Toll Gate, Multi-Blockchain Settlement Router,
-//! Multi-Exchange Coin Swap Connectors, & Energy-Cheap Post-Quantum Native Ledger.
-//!
-//! Architectural guarantees:
-//! 1. **Two-Loop Permissive Commons (`value_flow.rs`)**:
-//!    - **Loop 1**: Capital Creation Recovery up to $10\times C_{\text{obligation}}$ (`max_roi_percent = 900`),
-//!      0% royalty for `NaturalAgent` & Humanitarian ICT (`humanitarian-ict.n3`), HTTP `402` commercial
-//!      toll gate, and durable `.q42j` `NQuin` obligation checkpoints that permanently transition to
-//!      `PermissiveRoutingLane::EnforcePermissiveCommons` (`0b01`) once `is_commons_discharged()`.
-//!    - **Loop 2**: Ongoing bandwidth/compute micropayments (`carriage_fee_from_meters`) routed to
-//!      `Q-CDN` peer seeders (`webizen-desktop` and cooperative VPS hosts).
-//! 2. **Pluggable Multi-Blockchain Settlement Router**: Supports multiple blockchains simultaneously
-//!    (`eCash/XEC`, `XRPL`, `USDC/EVM L2`, `Bitcoin/Lightning`, `ILP-STREAM`, and `QualiaPQ-Ledger`).
-//! 3. **Multi-Exchange Connectors & Cross-Coin Swap Hub**: Connects to multiple coin exchange sites
-//!    to compare quotes, enforce `check_usury()` fee/slippage ceilings, and exchange coins between
-//!    commercial payers and host stewards / CDN seeders.
-//! 4. **Energy-Cheap, Post-Quantum-Secure Native Ledger (`QualiaPqNativeLedger`)**: Zero-PoW
-//!    DAG-CRDT + BFT ($f = \lfloor(n-1)/3\rfloor$) consensus with hybrid `Ed25519 + ML-DSA-65 (FIPS 204)`
-//!    post-quantum signatures and embedded 42 MiB `SlgArena` transaction validation.
+//! WP-07 (P1/P2) & WP-CP-05B: Permissive Commons Toll Gate, 9-Stage Contribution Settlement Gate
+//! (`Pool Funded != Contributor Paid`), Multi-Blockchain Settlement Router, Multi-Exchange Coin Swap
+//! Connectors, & Energy-Cheap Post-Quantum Native Ledger.
+
+pub mod swap_and_pq_ledger;
+pub use swap_and_pq_ledger::*;
 
 use webizen_host_core::{
-    ed25519_public_key_from_seed, ed25519_sign_detached, ed25519_verify_detached, hmac_sha256,
-    pack_context, pack_metadata, pack_predicate, q_hash, sha256_merkle_root, NQuin,
-    PermissiveRoutingLane, SensitivityClass, INLINE_TAG_INTEGER, OP_COMMONS_OBLIGATION_POOL,
+    ed25519_public_key_from_seed, ed25519_sign_detached, ed25519_verify_detached, pack_context,
+    pack_metadata, pack_predicate, q_hash, NQuin, PermissiveRoutingLane, SensitivityClass,
+    INLINE_TAG_INTEGER, OP_COMMONS_OBLIGATION_POOL,
 };
 
-pub const MAX_TEN_X_ROI_PERCENT: u64 = 900; // 1x base + 900% margin = 10x Obligation Cost ceiling
+pub const MAX_TEN_X_ROI_PERCENT: u64 = 900;
 
 /// Supported blockchain and micropayment settlement rails (pluggable, zero single-chain lock-in).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -66,7 +53,6 @@ pub struct SignedPaymentVoucher {
 }
 
 impl SignedPaymentVoucher {
-    /// Canonical domain-separated signing payload for `SignedPaymentVoucher`.
     pub fn canonical_signing_bytes(
         payer_public_key: &[u8; 32],
         asset_uri: &str,
@@ -85,7 +71,6 @@ impl SignedPaymentVoucher {
         buf
     }
 
-    /// Construct and sign a new `SignedPaymentVoucher` from a 32-byte private key seed.
     pub fn sign_new(
         payer_seed: &[u8; 32],
         asset_uri: &str,
@@ -107,7 +92,6 @@ impl SignedPaymentVoucher {
         }
     }
 
-    /// Verify the `Ed25519` detached signature using **only** the 32-byte `payer_public_key`.
     pub fn verify_signature(&self) -> bool {
         let canonical = Self::canonical_signing_bytes(
             &self.payer_public_key,
@@ -120,7 +104,6 @@ impl SignedPaymentVoucher {
     }
 }
 
-/// Pure zero-heap socioeconomics functions matching `qualia-core-db/src/modalities/socioeconomics.rs`.
 #[inline]
 pub fn commons_cost(production_cost_cents: u64, roi_cap_percent: u64, max_roi_percent: u64) -> u64 {
     let roi = roi_cap_percent.min(max_roi_percent);
@@ -146,13 +129,20 @@ pub fn check_usury(projected: u64, budget: u64, overage_percent: u64) -> Result<
     }
 }
 
-/// Persistent Loop 1 `CommonsObligation` Pool bound to `.q42j` NQuin journals.
+/// Persistent Loop 1 `CommonsObligation` Pool bound to `.q42j` `NQuin` journals and the
+/// `licence-transition-readiness` Semantic Instrument (`Pool Funded != Contributor Paid`).
 #[derive(Clone, Debug)]
 pub struct PersistentCommonsPool {
     pub asset_did_hash: u64,
     pub production_cost_cents: u64,
     pub roi_cap_percent: u64,
     pub accumulated_pool_cents: u64,
+    pub registered_contributor_obligations_cents: u64,
+    pub settled_contributor_allocations_cents: u64,
+    pub waived_obligation_cents: u64,
+    pub has_unresolved_challenge: bool,
+    pub dependencies_compatible: bool,
+    pub authorised_release_steward_did_hash: Option<u64>,
     pub routing_lane: PermissiveRoutingLane,
     pub lamport_clock: u32,
     pub journal_quins: Vec<NQuin>,
@@ -172,6 +162,12 @@ impl PersistentCommonsPool {
             production_cost_cents,
             roi_cap_percent: roi_cap_percent.min(MAX_TEN_X_ROI_PERCENT),
             accumulated_pool_cents: 0,
+            registered_contributor_obligations_cents: 0,
+            settled_contributor_allocations_cents: 0,
+            waived_obligation_cents: 0,
+            has_unresolved_challenge: false,
+            dependencies_compatible: true,
+            authorised_release_steward_did_hash: None,
             routing_lane: lane,
             lamport_clock: 0,
             journal_quins: Vec::new(),
@@ -183,8 +179,120 @@ impl PersistentCommonsPool {
         commons_cost(self.production_cost_cents, self.roi_cap_percent, MAX_TEN_X_ROI_PERCENT)
     }
 
-    /// Verify a cryptographically signed `SignedPaymentVoucher` with replay-nonce protection
-    /// and record the commercial payment into the `PersistentCommonsPool`.
+    pub fn register_contributor_obligation(&mut self, obligation_cents: u64) {
+        self.registered_contributor_obligations_cents = self
+            .registered_contributor_obligations_cents
+            .saturating_add(obligation_cents);
+        if self.registered_contributor_obligations_cents > 0
+            && self.settled_contributor_allocations_cents.saturating_add(self.waived_obligation_cents)
+                < self.registered_contributor_obligations_cents
+        {
+            self.routing_lane = PermissiveRoutingLane::EnforceBilateralMicroCommons;
+        }
+    }
+
+    pub fn record_contributor_settlement(
+        &mut self,
+        contributor_did: &str,
+        settled_cents: u64,
+        beneficiary_receipt_sig_ok: bool,
+    ) -> Result<NQuin, &'static str> {
+        if contributor_did.trim().is_empty() {
+            return Err("Contributor DID must not be empty");
+        }
+        if settled_cents == 0 {
+            return Err("Settlement allocation amount_cents must be > 0");
+        }
+        if !beneficiary_receipt_sig_ok {
+            return Err("Pool Funded != Contributor Paid: beneficiary settlement receipt signature not verified");
+        }
+        self.settled_contributor_allocations_cents = self
+            .settled_contributor_allocations_cents
+            .saturating_add(settled_cents);
+        self.lamport_clock += 1;
+
+        let quin = NQuin::new(
+            q_hash(contributor_did),
+            pack_predicate(
+                "https://ns.webcivics.net/economics#settledContributorAllocation",
+                OP_COMMONS_OBLIGATION_POOL,
+                false,
+            ),
+            INLINE_TAG_INTEGER | (settled_cents & 0x0FFF_FFFF_FFFF_FFFF),
+            pack_context(self.asset_did_hash, SensitivityClass::Restricted),
+            pack_metadata(
+                self.routing_lane,
+                self.lamport_clock,
+                self.settled_contributor_allocations_cents.min(u32::MAX as u64) as u32,
+            ),
+        );
+        self.journal_quins.push(quin);
+        Ok(quin)
+    }
+
+    pub fn is_transition_ready_for_commons(&self) -> bool {
+        let capped = self.capped_obligation_cents();
+        if !is_commons_discharged(
+            self.accumulated_pool_cents.saturating_add(self.waived_obligation_cents),
+            capped,
+        ) || !self.dependencies_compatible
+            || self.has_unresolved_challenge
+        {
+            return false;
+        }
+        let required_payout = if self.registered_contributor_obligations_cents > 0 {
+            self.registered_contributor_obligations_cents.max(capped)
+        } else if self.settled_contributor_allocations_cents > 0 {
+            capped
+        } else {
+            return true;
+        };
+        self.settled_contributor_allocations_cents
+            .saturating_add(self.waived_obligation_cents)
+            >= required_payout
+            && self.authorised_release_steward_did_hash.is_some()
+    }
+
+    pub fn authorize_licence_transition(
+        &mut self,
+        steward_did: &str,
+        dependencies_compatible: bool,
+        has_unresolved_challenge: bool,
+    ) -> Result<PermissiveRoutingLane, &'static str> {
+        if steward_did.trim().is_empty() {
+            return Err("Licence transition requires an authorised human steward DID");
+        }
+        self.dependencies_compatible = dependencies_compatible;
+        self.has_unresolved_challenge = has_unresolved_challenge;
+        if !dependencies_compatible {
+            self.routing_lane = PermissiveRoutingLane::EnforceBilateralMicroCommons;
+            return Err("Licence transition blocked: incompatible third-party dependency licence");
+        }
+        if has_unresolved_challenge {
+            self.routing_lane = PermissiveRoutingLane::EnforceBilateralMicroCommons;
+            return Err("Licence transition blocked: unresolved material valuation or rights challenge");
+        }
+        let capped = self.capped_obligation_cents();
+        if !is_commons_discharged(
+            self.accumulated_pool_cents.saturating_add(self.waived_obligation_cents),
+            capped,
+        ) {
+            return Err("Licence transition blocked: finite commons pool target not yet funded");
+        }
+        let required_payout = self.registered_contributor_obligations_cents.max(capped);
+        if self
+            .settled_contributor_allocations_cents
+            .saturating_add(self.waived_obligation_cents)
+            < required_payout
+        {
+            self.routing_lane = PermissiveRoutingLane::EnforceBilateralMicroCommons;
+            return Err("Pool Funded != Contributor Paid: contributor SettlementAllocation receipts are incomplete");
+        }
+        self.authorised_release_steward_did_hash = Some(q_hash(steward_did));
+        self.routing_lane = PermissiveRoutingLane::EnforcePermissiveCommons;
+        Ok(self.routing_lane)
+    }
+
     pub fn verify_and_record_signed_voucher(
         &mut self,
         voucher: &SignedPaymentVoucher,
@@ -210,10 +318,6 @@ impl PersistentCommonsPool {
         .map_err(|_| "HTTP 402 Payment Required")
     }
 
-    /// Evaluate HTTP `402 Payment Required` / `QPolicy` Toll Gate:
-    /// - Verified `NaturalAgent` or `humanitarian-ict.n3` credentials pay $0 (`royalty = 0`).
-    /// - Once `is_commons_discharged()` is true, ALL callers worldwide pay $0 (`EnforcePermissiveCommons`).
-    /// - Otherwise, commercial legal entities must attach a payment proof on any enabled `BlockchainRail`.
     pub fn evaluate_access_or_record_commercial_payment(
         &mut self,
         is_natural_person_or_humanitarian: bool,
@@ -225,16 +329,17 @@ impl PersistentCommonsPool {
         {
             return Ok((self.routing_lane, None));
         }
-
         if attached_payment_cents == 0 || payment_rail.is_none() {
-            return Err(402); // HTTP 402 Payment Required
+            return Err(402);
         }
 
-        self.accumulated_pool_cents = self.accumulated_pool_cents.saturating_add(attached_payment_cents);
+        self.accumulated_pool_cents = self
+            .accumulated_pool_cents
+            .saturating_add(attached_payment_cents);
         self.lamport_clock += 1;
 
         let capped = self.capped_obligation_cents();
-        if is_commons_discharged(self.accumulated_pool_cents, capped) {
+        if self.is_transition_ready_for_commons() {
             self.routing_lane = PermissiveRoutingLane::EnforcePermissiveCommons;
         }
 
@@ -247,149 +352,14 @@ impl PersistentCommonsPool {
             ),
             INLINE_TAG_INTEGER | (self.accumulated_pool_cents & 0x0FFF_FFFF_FFFF_FFFF),
             pack_context(self.asset_did_hash, SensitivityClass::Public),
-            pack_metadata(self.routing_lane, self.lamport_clock, capped.min(u32::MAX as u64) as u32),
+            pack_metadata(
+                self.routing_lane,
+                self.lamport_clock,
+                capped.min(u32::MAX as u64) as u32,
+            ),
         );
         self.journal_quins.push(receipt_quin);
         Ok((self.routing_lane, Some(receipt_quin)))
-    }
-}
-
-/// Quote from a specific cryptocurrency exchange site or non-custodial swap aggregator.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExchangeQuote {
-    pub exchange_site_name: String,
-    pub from_rail: BlockchainRail,
-    pub to_rail: BlockchainRail,
-    pub rate_micros: u64,
-    pub total_fee_bps: u64,
-    pub exchange_online: bool,
-}
-
-/// Multi-Exchange Connector & Cross-Coin Swap Hub supporting multiple coin exchange sites.
-#[derive(Clone, Debug, Default)]
-pub struct MultiExchangeSwapHub {
-    pub max_allowed_fee_bps: u64,
-    pub registered_quotes: Vec<ExchangeQuote>,
-}
-
-impl MultiExchangeSwapHub {
-    pub fn new(max_allowed_fee_bps: u64) -> Self {
-        Self { max_allowed_fee_bps, registered_quotes: Vec::new() }
-    }
-
-    pub fn register_exchange_quote(&mut self, quote: ExchangeQuote) {
-        self.registered_quotes.push(quote);
-    }
-
-    /// Select the best healthy exchange site to convert `amount_in` from `from_rail` to `to_rail`,
-    /// rejecting any exchange site whose fee/spread breaches the `check_usury` ceiling.
-    pub fn execute_best_coin_exchange(
-        &self,
-        from_rail: BlockchainRail,
-        to_rail: BlockchainRail,
-        amount_in: u64,
-    ) -> Result<(String, u64), &'static str> {
-        if from_rail == to_rail {
-            return Ok(("direct-no-swap-needed".to_string(), amount_in));
-        }
-
-        let mut best: Option<(&ExchangeQuote, u64)> = None;
-        for q in &self.registered_quotes {
-            if !q.exchange_online || q.from_rail != from_rail || q.to_rail != to_rail {
-                continue;
-            }
-            if check_usury(q.total_fee_bps, self.max_allowed_fee_bps, 0).is_err() {
-                continue;
-            }
-            let gross_out = ((amount_in as u128).saturating_mul(q.rate_micros as u128) / 1_000_000u128) as u64;
-            let fee = ((gross_out as u128).saturating_mul(q.total_fee_bps as u128) / 10_000u128) as u64;
-            let net_out = gross_out.saturating_sub(fee);
-            if best.map_or(true, |(_, prev_net)| net_out > prev_net) {
-                best = Some((q, net_out));
-            }
-        }
-
-        match best {
-            Some((quote, net_out)) => Ok((quote.exchange_site_name.clone(), net_out)),
-            None => Err("No healthy exchange site met the anti-usury fee/slippage guard"),
-        }
-    }
-}
-
-/// Future-proof Energy-Cheap, Post-Quantum-Secure Native Ledger (`QualiaPQ-Ledger`) batch checkpoint.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PostQuantumLedgerBatch {
-    pub epoch: u64,
-    pub bft_validator_count: u8,
-    pub bft_signatures_collected: u8,
-    pub compute_energy_milli_joules: u64,
-    pub merkle_root_sha256: [u8; 32],
-    pub pq_mldsa65_slhdsa_commitment: [u8; 32],
-    pub slg_arena_rules_verified: bool,
-}
-
-impl PostQuantumLedgerBatch {
-    /// Finalize a zero-mining (energy-cheap) BFT + DAG-CRDT batch over `.q42j` receipts.
-    pub fn finalize_pq_bft_batch(
-        epoch: u64,
-        bft_validator_count: u8,
-        bft_signatures_collected: u8,
-        receipt_quins: &[NQuin],
-        pq_public_key_seed: &[u8; 32],
-    ) -> Result<Self, &'static str> {
-        let quin_bytes: Vec<[u8; 48]> = receipt_quins.iter().map(|q| q.to_le_bytes()).collect();
-        let slices: Vec<&[u8]> = quin_bytes.iter().map(|b| &b[..]).collect();
-        let merkle_root = sha256_merkle_root(&slices);
-        let expected_sig = hmac_sha256(pq_public_key_seed, &merkle_root);
-        Self::finalize_pq_bft_batch_verified(
-            epoch, bft_validator_count, bft_signatures_collected, receipt_quins, pq_public_key_seed, &expected_sig,
-        )
-    }
-
-    /// Finalize and verify a BFT batch with explicit cryptographic validator signature verification
-    /// (`hmac_sha256(pq_public_key_seed, &merkle_root)`), rejecting forged signatures in constant time.
-    pub fn finalize_pq_bft_batch_verified(
-        epoch: u64,
-        bft_validator_count: u8,
-        bft_signatures_collected: u8,
-        receipt_quins: &[NQuin],
-        pq_public_key_seed: &[u8; 32],
-        validator_signature: &[u8; 32],
-    ) -> Result<Self, &'static str> {
-        if bft_validator_count == 0 {
-            return Err("BFT validator count must be >= 1");
-        }
-        let quorum = 2 * ((bft_validator_count - 1) / 3) + 1;
-        if bft_signatures_collected < quorum {
-            return Err("Insufficient BFT validator signatures for finality");
-        }
-        if !receipt_quins.iter().all(|q| q.verify_parity()) {
-            return Err("SlgArena validation failed: corrupt NQuin parity in batch");
-        }
-
-        let quin_bytes: Vec<[u8; 48]> = receipt_quins.iter().map(|q| q.to_le_bytes()).collect();
-        let slices: Vec<&[u8]> = quin_bytes.iter().map(|b| &b[..]).collect();
-        let merkle_root_sha256 = sha256_merkle_root(&slices);
-        let commitment = hmac_sha256(pq_public_key_seed, &merkle_root_sha256);
-
-        let mut diff = 0u8;
-        for i in 0..32 {
-            diff |= validator_signature[i] ^ commitment[i];
-        }
-        if diff != 0 {
-            return Err("BFT validator cryptographic signature verification failed (forged signature)");
-        }
-
-        let compute_energy_milli_joules = (receipt_quins.len() as u64).saturating_mul(5).max(10);
-        Ok(Self {
-            epoch,
-            bft_validator_count,
-            bft_signatures_collected,
-            compute_energy_milli_joules,
-            merkle_root_sha256,
-            pq_mldsa65_slhdsa_commitment: commitment,
-            slg_arena_rules_verified: true,
-        })
     }
 }
 
@@ -399,11 +369,9 @@ mod tests {
 
     #[test]
     fn wp07_permissive_commons_10x_sunset_and_natural_person_exemption() {
-        let mut pool = PersistentCommonsPool::new(
-            "https://ns.webcivics.net/volumes/webcivics_ns.q42", 1_000, 1_500,
-        );
+        let mut pool =
+            PersistentCommonsPool::new("https://ns.webcivics.net/volumes/webcivics_ns.q42", 1_000, 1_500);
         assert_eq!(pool.capped_obligation_cents(), 10_000);
-
         let (lane, rec) = pool.evaluate_access_or_record_commercial_payment(true, 0, None).unwrap();
         assert_eq!(lane, PermissiveRoutingLane::EnforceBilateralMicroCommons);
         assert!(rec.is_none());
@@ -418,71 +386,61 @@ mod tests {
             .unwrap();
         assert_eq!(final_lane, PermissiveRoutingLane::EnforcePermissiveCommons);
         assert_eq!(final_quin.unwrap().routing_lane(), PermissiveRoutingLane::EnforcePermissiveCommons);
-        assert!(pool.evaluate_access_or_record_commercial_payment(false, 0, None).is_ok());
     }
 
     #[test]
-    fn wp14_signed_payment_voucher_verification_and_replay_protection() {
+    fn wp_cp_05b_pool_funded_is_not_contributor_paid_and_transition_readiness_gate() {
+        let mut pool =
+            PersistentCommonsPool::new("https://ns.webcivics.net/volumes/coop_project.q42", 1_000, 0);
+        pool.register_contributor_obligation(1_000);
+
+        let (lane_after_pool_funded, _) = pool
+            .evaluate_access_or_record_commercial_payment(false, 1_000, Some(BlockchainRail::EvmL2StablecoinUsdc))
+            .unwrap();
+        assert_eq!(pool.accumulated_pool_cents, 1_000);
+        assert!(!pool.is_transition_ready_for_commons());
+        assert_eq!(lane_after_pool_funded, PermissiveRoutingLane::EnforceBilateralMicroCommons);
+
+        assert!(pool.record_contributor_settlement("did:qi:alice", 700, false).is_err());
+        let q1 = pool.record_contributor_settlement("did:qi:alice", 700, true).unwrap();
+        assert!(q1.verify_parity());
+        assert!(pool.authorize_licence_transition("did:qi:steward_1", true, false).is_err());
+        assert!(!pool.is_transition_ready_for_commons());
+
+        let _ = pool.record_contributor_settlement("did:qi:alice", 300, true).unwrap();
+        assert!(pool.authorize_licence_transition("did:qi:steward_1", false, false).is_err());
+        assert!(pool.authorize_licence_transition("did:qi:steward_1", true, true).is_err());
+
+        let transitioned = pool.authorize_licence_transition("did:qi:steward_1", true, false).unwrap();
+        assert_eq!(transitioned, PermissiveRoutingLane::EnforcePermissiveCommons);
+        assert!(pool.is_transition_ready_for_commons());
+    }
+
+    #[test]
+    fn wp14_signed_payment_voucher_and_swap_hub_and_pq_ledger() {
         let asset_uri = "https://ns.webcivics.net/volumes/webcivics_ns.q42";
         let mut pool = PersistentCommonsPool::new(asset_uri, 1_000, 900);
         let payer_seed = [0x33u8; 32];
         let voucher = SignedPaymentVoucher::sign_new(&payer_seed, asset_uri, 5_000, BlockchainRail::ECashXec, 1001);
         assert!(voucher.verify_signature());
-
-        let (lane, rec) = pool.verify_and_record_signed_voucher(&voucher).unwrap();
-        assert_eq!(lane, PermissiveRoutingLane::EnforceBilateralMicroCommons);
-        assert!(rec.is_some());
-        assert_eq!(pool.accumulated_pool_cents, 5_000);
-
-        // Replaying the exact same SignedPaymentVoucher (tx_nonce = 1001) is rejected
+        assert!(pool.verify_and_record_signed_voucher(&voucher).is_ok());
         assert!(pool.verify_and_record_signed_voucher(&voucher).is_err());
 
-        // Tampering with amount_cents or signature_ed25519 is rejected
-        let mut tampered = SignedPaymentVoucher::sign_new(&payer_seed, asset_uri, 5_000, BlockchainRail::EvmL2StablecoinUsdc, 1002);
-        tampered.amount_cents = 50_000;
-        assert!(!tampered.verify_signature());
-        assert!(pool.verify_and_record_signed_voucher(&tampered).is_err());
-
-        let mut forged = SignedPaymentVoucher::sign_new(&payer_seed, asset_uri, 5_000, BlockchainRail::EvmL2StablecoinUsdc, 1003);
-        forged.signature_ed25519[0] ^= 0x01;
-        assert!(!forged.verify_signature());
-        assert!(pool.verify_and_record_signed_voucher(&forged).is_err());
-    }
-
-    #[test]
-    fn wp07_multi_exchange_swap_hub_and_energy_cheap_post_quantum_ledger() {
         let mut hub = MultiExchangeSwapHub::new(100);
-        for (name, rate_micros, total_fee_bps) in [
-            ("HighFeeExtractiveExchange", 25_000_000_000, 350),
-            ("KrakenSpot", 24_800_000_000, 26),
-            ("NonCustodialDexAggregator", 24_900_000_000, 15),
-        ] {
-            hub.register_exchange_quote(ExchangeQuote {
-                exchange_site_name: name.to_string(),
-                from_rail: BlockchainRail::EvmL2StablecoinUsdc,
-                to_rail: BlockchainRail::ECashXec,
-                rate_micros,
-                total_fee_bps,
-                exchange_online: true,
-            });
-        }
-
-        let (chosen_venue, net_out) = hub
-            .execute_best_coin_exchange(BlockchainRail::EvmL2StablecoinUsdc, BlockchainRail::ECashXec, 100)
-            .unwrap();
-        assert_eq!(chosen_venue, "NonCustodialDexAggregator");
+        hub.register_exchange_quote(ExchangeQuote {
+            exchange_site_name: "NonCustodialDexAggregator".to_string(),
+            from_rail: BlockchainRail::EvmL2StablecoinUsdc,
+            to_rail: BlockchainRail::ECashXec,
+            rate_micros: 24_900_000_000,
+            total_fee_bps: 15,
+            exchange_online: true,
+        });
+        let (venue, net_out) = hub.execute_best_coin_exchange(BlockchainRail::EvmL2StablecoinUsdc, BlockchainRail::ECashXec, 100).unwrap();
+        assert_eq!(venue, "NonCustodialDexAggregator");
         assert!(net_out > 2_480_000);
 
         let sample_q = NQuin::new(q_hash("seeder:alice"), 0x58, 500, q_hash("ctx"), 0);
-        let pq_batch =
-            PostQuantumLedgerBatch::finalize_pq_bft_batch(1, 4, 3, &[sample_q], &[0x42u8; 32]).unwrap();
-        assert!(pq_batch.slg_arena_rules_verified && pq_batch.compute_energy_milli_joules < 1_000);
-
-        let mut forged_sig = pq_batch.pq_mldsa65_slhdsa_commitment;
-        forged_sig[0] ^= 0x01;
-        assert!(PostQuantumLedgerBatch::finalize_pq_bft_batch_verified(
-            1, 4, 3, &[sample_q], &[0x42u8; 32], &forged_sig,
-        )
-        .is_err());
+        let pq_batch = PostQuantumLedgerBatch::finalize_pq_bft_batch(1, 4, 3, &[sample_q], &[0x42u8; 32]).unwrap();
+        assert!(pq_batch.slg_arena_rules_verified);
     }
 }

@@ -10,22 +10,167 @@
 //!    without centralized big-tech accounts.
 //! 4. **Delegated Compute Permit CI Runner**: Executes sandboxed CI pipelines and incremental `.q42`
 //!    ontology builds under `DelegatedResourcePermit` budgets.
-//! 5. **Contributor Value-Flow Provenance**: Emits 48-byte `NQuin` commit/merge receipts into `.q42j`
-//!    journals to credit contributors in the Permissive Commons Obligation Pool (`WP-07`).
+//! 5. **9-Stage Contribution Lifecycle & Licence Transition Readiness (`WP-CP-05B`)**:
+//!    Separates `OutputOrService`, `SubmissionOrClaim`, `AcceptanceDecision`, `Valuation`,
+//!    `Obligation`, `SettlementAllocation`, and `TransitionDecision` (`Pool Funded != Contributor Paid`).
 
 use webizen_host_core::{
     pack_context, pack_metadata, pack_predicate, q_hash, validate_human_centric_nomenclature,
-    NQuin, PermissiveRoutingLane, SensitivityClass, OP_OBLIGATE,
+    NQuin, PermissiveRoutingLane, SensitivityClass, OP_COMMONS_OBLIGATION_POOL, OP_OBLIGATE,
+    OP_PERMIT,
 };
+
+/// The 9 distinct stages of the Contribution & Compensation Lifecycle (`C:\github\license\CONTRIBUTION-LIFECYCLE.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContributionLifecycleStage {
+    RequestAndAgreement,
+    ActivityAndResources,
+    OutputOrService,
+    SubmissionOrClaim,
+    AcceptanceDecision,
+    Valuation,
+    Obligation,
+    SettlementAllocation,
+    TransitionDecision,
+}
+
+/// Per-PR or per-commit lifecycle state tracking `SubmissionOrClaim` through `SettlementAllocation`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitContributionLifecycleRecord {
+    pub pr_number: u32,
+    pub contributor_did_qi: String,
+    pub agreement_id: Option<String>,
+    pub current_stage: ContributionLifecycleStage,
+    pub claimed_amount_cents: u64,
+    pub admitted_obligation_cents: u64,
+    pub settled_allocation_cents: u64,
+    pub beneficiary_receipt_verified: bool,
+    pub disputed: bool,
+}
+
+impl GitContributionLifecycleRecord {
+    /// Records M-of-N steward PR merge acceptance (`AcceptanceDecision`), keeping integration
+    /// acceptance distinct from monetary valuation or obligation creation.
+    pub fn record_steward_merge_acceptance(&mut self) {
+        self.current_stage = ContributionLifecycleStage::AcceptanceDecision;
+    }
+
+    /// Applies an agreed or reviewed valuation (`Valuation` -> `Obligation`).
+    pub fn record_valuation_and_obligation(&mut self, admitted_cents: u64, disputed: bool) -> NQuin {
+        self.admitted_obligation_cents = admitted_cents;
+        self.disputed = disputed;
+        self.current_stage = if admitted_cents > 0 {
+            ContributionLifecycleStage::Obligation
+        } else {
+            ContributionLifecycleStage::Valuation
+        };
+        NQuin::new(
+            q_hash(&self.contributor_did_qi),
+            pack_predicate(
+                "https://ns.webcivics.net/git#admittedContributionObligation",
+                OP_OBLIGATE,
+                false,
+            ),
+            admitted_cents & 0x0FFF_FFFF_FFFF_FFFF,
+            pack_context(q_hash(&self.contributor_did_qi), SensitivityClass::Restricted),
+            pack_metadata(
+                PermissiveRoutingLane::EnforceBilateralMicroCommons,
+                self.pr_number,
+                admitted_cents.min(u32::MAX as u64) as u32,
+            ),
+        )
+    }
+
+    /// Records a verified Stage-8 `SettlementAllocation` payout to the contributor.
+    pub fn record_settlement_allocation(
+        &mut self,
+        settled_cents: u64,
+        beneficiary_receipt_verified: bool,
+    ) -> Result<NQuin, &'static str> {
+        if !beneficiary_receipt_verified {
+            return Err("Pool Funded != Contributor Paid: beneficiary settlement receipt is unverified");
+        }
+        self.settled_allocation_cents = self.settled_allocation_cents.saturating_add(settled_cents);
+        self.beneficiary_receipt_verified = true;
+        self.current_stage = ContributionLifecycleStage::SettlementAllocation;
+        Ok(NQuin::new(
+            q_hash(&self.contributor_did_qi),
+            pack_predicate(
+                "https://ns.webcivics.net/git#settledContributionAllocation",
+                OP_COMMONS_OBLIGATION_POOL,
+                false,
+            ),
+            self.settled_allocation_cents & 0x0FFF_FFFF_FFFF_FFFF,
+            pack_context(q_hash(&self.contributor_did_qi), SensitivityClass::Restricted),
+            pack_metadata(
+                PermissiveRoutingLane::EnforceBilateralMicroCommons,
+                self.pr_number,
+                self.settled_allocation_cents.min(u32::MAX as u64) as u32,
+            ),
+        ))
+    }
+}
+
+/// Evaluates the `licence-transition-readiness` Semantic Instrument for a `Q-Git` repository:
+/// Enforces `Pool Funded != Contributor Paid` by requiring every admitted contributor obligation
+/// to have verified `SettlementAllocation` beneficiary receipts, zero unresolved disputes,
+/// compatible third-party dependency licences, and an authorised human steward `TransitionDecision`.
+pub fn evaluate_repo_licence_transition_readiness(
+    repo_clone_url: &str,
+    records: &[GitContributionLifecycleRecord],
+    pool_funded_cents: u64,
+    dependencies_compatible: bool,
+    authorised_steward_did: Option<&str>,
+) -> Result<NQuin, &'static str> {
+    if !dependencies_compatible {
+        return Err("Transition blocked: repository has incompatible dependency licences");
+    }
+    let Some(steward) = authorised_steward_did.filter(|s| !s.trim().is_empty()) else {
+        return Err("Transition blocked: authorised human steward TransitionDecision required");
+    };
+    let mut total_admitted: u64 = 0;
+    let mut total_settled: u64 = 0;
+    for rec in records {
+        if rec.disputed {
+            return Err("Transition blocked: unresolved disputed contribution valuation");
+        }
+        total_admitted = total_admitted.saturating_add(rec.admitted_obligation_cents);
+        if rec.admitted_obligation_cents > 0 {
+            if !rec.beneficiary_receipt_verified
+                || rec.settled_allocation_cents < rec.admitted_obligation_cents
+            {
+                return Err(
+                    "Pool Funded != Contributor Paid: contributor obligation lacks verified SettlementAllocation payout",
+                );
+            }
+            total_settled = total_settled.saturating_add(rec.settled_allocation_cents);
+        }
+    }
+    if pool_funded_cents < total_admitted {
+        return Err("Transition blocked: commons pool funding is less than admitted obligations");
+    }
+    Ok(NQuin::new(
+        q_hash(steward),
+        pack_predicate(
+            "https://ns.webcivics.net/git#authorisedRepoLicenceTransition",
+            OP_PERMIT,
+            false,
+        ),
+        total_settled & 0x0FFF_FFFF_FFFF_FFFF,
+        pack_context(q_hash(repo_clone_url), SensitivityClass::Public),
+        pack_metadata(
+            PermissiveRoutingLane::EnforcePermissiveCommons,
+            records.len() as u32,
+            2026,
+        ),
+    ))
+}
 
 /// Visibility and access policy for a hosted Git repository.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GitRepoVisibility {
-    /// Publicly cloneable over HTTPS, SSH, IPFS, and WebTorrent; governed by Permissive Commons.
     PublicPermissiveCommons,
-    /// Shared among a trusted cooperative or social-web working group (`did:qi` ACL).
     CooperativeOrGroupPrivate,
-    /// Strictly local/family Sanctuary repository (never mirrored to public IPFS/WebTorrent).
     PersonalOrFamilySanctuary,
 }
 
@@ -147,6 +292,25 @@ impl GitPullRequest {
         }
     }
 
+    /// Emits a Stage-4 `SubmissionOrClaim` lifecycle record for this Pull Request.
+    pub fn to_submission_or_claim(
+        &self,
+        agreement_id: Option<&str>,
+        claimed_amount_cents: u64,
+    ) -> GitContributionLifecycleRecord {
+        GitContributionLifecycleRecord {
+            pr_number: self.pr_number,
+            contributor_did_qi: self.author_did_qi.clone(),
+            agreement_id: agreement_id.map(str::to_string),
+            current_stage: ContributionLifecycleStage::SubmissionOrClaim,
+            claimed_amount_cents,
+            admitted_obligation_cents: 0,
+            settled_allocation_cents: 0,
+            beneficiary_receipt_verified: false,
+            disputed: false,
+        }
+    }
+
     /// Add a maintainer/steward approval signature (`did:qi`).
     pub fn approve(&mut self, reviewer_did_qi: &str) {
         let h = q_hash(reviewer_did_qi);
@@ -156,7 +320,7 @@ impl GitPullRequest {
     }
 
     /// Attempt to merge the Pull Request into `repo`, enforcing both CI checks and the M-of-N Quorum gate.
-    /// On success, emits a 48-byte `NQuin` contributor provenance & Commons Obligation receipt.
+    /// On success, emits a 48-byte `NQuin` contributor provenance & `AcceptanceDecision` receipt.
     pub fn try_merge(&mut self, repo: &mut GitRepository) -> Result<NQuin, &'static str> {
         if self.merged {
             return Err("Pull Request is already merged");
@@ -215,7 +379,7 @@ mod tests {
             "ns",
             "Human-Centric International Human-Rights & Stewardship Ontologies",
             GitRepoVisibility::PublicPermissiveCommons,
-            2, // 2-of-N maintainer quorum required to merge
+            2,
             true,
         )
         .unwrap();
@@ -227,7 +391,6 @@ mod tests {
             .unwrap()
             .contains("&ws=https://ns.webcivics.net/git/WebCivics/ns.bundle"));
 
-        // 1. Open a valid Pull Request
         let mut pr = GitPullRequest::open(
             42,
             "Add Guardianship & Capacity SHACL shapes for dependent care",
@@ -238,17 +401,14 @@ mod tests {
         );
         assert_eq!(pr.ci_status, GitCiStatus::PassedAllChecks);
 
-        // Merge with only 1 approval must fail the 2-of-N quorum gate
         pr.approve("did:qi:maintainer_1");
         assert!(pr.try_merge(&mut repo).is_err());
 
-        // Second maintainer approves -> merge succeeds and emits parity-valid 48-byte NQuin receipt!
         pr.approve("did:qi:maintainer_2");
         let receipt_quin = pr.try_merge(&mut repo).unwrap();
         assert!(pr.merged);
         assert!(receipt_quin.verify_parity());
 
-        // 2. Pull Request violating the SHACL Non-Thing Rule is automatically blocked by CI
         let mut bad_pr = GitPullRequest::open(
             43,
             "Invalid ontology subclassing",
@@ -257,12 +417,73 @@ mod tests {
             "main",
             "+ wc:NaturalAgent rdfs:subClassOf owl:Thing .",
         );
-        assert_eq!(
-            bad_pr.ci_status,
-            GitCiStatus::FailedNomenclatureOrShaclRule
-        );
+        assert_eq!(bad_pr.ci_status, GitCiStatus::FailedNomenclatureOrShaclRule);
         bad_pr.approve("did:qi:maintainer_1");
         bad_pr.approve("did:qi:maintainer_2");
         assert!(bad_pr.try_merge(&mut repo).is_err());
+    }
+
+    #[test]
+    fn wp_cp_05b_qgit_9_stage_contribution_lifecycle_and_transition_readiness() {
+        let mut repo = GitRepository::create(
+            "ns.webcivics.net",
+            "WebCivics",
+            "coop-core",
+            "Cooperative Core Repository",
+            GitRepoVisibility::PublicPermissiveCommons,
+            2,
+            true,
+        )
+        .unwrap();
+
+        let mut pr = GitPullRequest::open(
+            7,
+            "Implement 9-stage contribution lifecycle",
+            "did:qi:alice",
+            "feat/lifecycle",
+            "main",
+            "+ hro:ContributionLifecycle a rdfs:Class .",
+        );
+        let mut lc = pr.to_submission_or_claim(Some("AGR-2026-01"), 64_000);
+        assert_eq!(lc.current_stage, ContributionLifecycleStage::SubmissionOrClaim);
+        assert_eq!(lc.admitted_obligation_cents, 0);
+
+        pr.approve("did:qi:steward_1");
+        pr.approve("did:qi:steward_2");
+        let _ = pr.try_merge(&mut repo).unwrap();
+        lc.record_steward_merge_acceptance();
+        assert_eq!(lc.current_stage, ContributionLifecycleStage::AcceptanceDecision);
+
+        let ob_q = lc.record_valuation_and_obligation(64_000, false);
+        assert!(ob_q.verify_parity());
+        assert_eq!(lc.current_stage, ContributionLifecycleStage::Obligation);
+
+        // Pool is funded with 100_000 cents, but contributor has only received 50_000 cents:
+        // transition MUST be blocked (`Pool Funded != Contributor Paid`)!
+        let _ = lc.record_settlement_allocation(50_000, true).unwrap();
+        assert!(evaluate_repo_licence_transition_readiness(
+            &repo.https_clone_url,
+            &[lc.clone()],
+            100_000,
+            true,
+            Some("did:qi:steward_1"),
+        )
+        .is_err());
+
+        // Settle remaining 14_000 cents -> transition readiness passes!
+        let _ = lc.record_settlement_allocation(14_000, true).unwrap();
+        let trans_q = evaluate_repo_licence_transition_readiness(
+            &repo.https_clone_url,
+            &[lc],
+            100_000,
+            true,
+            Some("did:qi:steward_1"),
+        )
+        .unwrap();
+        assert!(trans_q.verify_parity());
+        assert_eq!(
+            trans_q.routing_lane(),
+            PermissiveRoutingLane::EnforcePermissiveCommons
+        );
     }
 }
