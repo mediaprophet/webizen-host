@@ -8,6 +8,7 @@ description = "WP-08: Human-Centric Poet Host Admin Workbench (Six Life Domains,
 
 [dependencies]
 vibe = { workspace = true }
+webizen-host-attestation = { path = "../webizen-host-attestation" }
 webizen-host-core = { workspace = true }
 webizen-host-ingest = { workspace = true }
 webizen-host-namespace = { workspace = true }

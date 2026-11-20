@@ -1,0 +1,14 @@
+[package]
+name = "webizen-host-attestation"
+version = "0.0.40"
+edition = "2021"
+authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
+license = "CC-BY-NC-ND-4.0"
+description = "N4 F4 advertising gate: hardware-attested vault copy from Anvil NodeProfile64"
+publish = false
+
+# Own workspace so cargo does not inherit C:\github\webizen-host and relock vibe.
+[workspace]
+
+[dependencies]
+anvil-core = { path = "../../../anvil/crates/anvil-core", default-features = false }

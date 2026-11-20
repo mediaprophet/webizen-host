@@ -10,6 +10,9 @@ members = [
     "crates/webizen-host-economics",
     "crates/webizen-host-workbench",
 ]
+# Own `[workspace]` in this crate's Cargo.toml; do not add as a member.
+# Workbench path-deps it; Anvil stays out of workspace.members.
+exclude = ["crates/webizen-host-attestation"]
 resolver = "2"
 
 [workspace.package]
@@ -29,3 +32,7 @@ webizen-host-stewardship = { path = "crates/webizen-host-stewardship" }
 webizen-host-qcdn = { path = "crates/webizen-host-qcdn" }
 webizen-host-economics = { path = "crates/webizen-host-economics" }
 webizen-host-workbench = { path = "crates/webizen-host-workbench" }
+
+# Unify Qualia `vibescript-abi` with git `vibe-script` so vibe 0.0.41 can lock.
+[patch."https://github.com/mediaprophet/vibe-script.git"]
+vibescript-abi = { path = "../qualiaDB/crates/vibescript-abi" }

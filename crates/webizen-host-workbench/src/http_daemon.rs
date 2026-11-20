@@ -79,6 +79,11 @@ impl WebizenHostDaemon {
             let (st, ct, payload) = handle_healthz_and_metrics(if path == "/health" { "/healthz" } else { path.as_str() }, &self.q42_path, &self.journal_path)?;
             return Self::write_http_response(&mut stream, st, "OK", ct, csp, &payload);
         }
+        if method == "GET" && path == "/sanctuary/status" {
+            let profile = webizen_host_attestation::default_anvil_node_profile_path();
+            let (_, payload) = webizen_host_attestation::sanctuary_attestation_status_json(profile.as_deref());
+            return Self::write_http_response(&mut stream, 200, "OK", "application/json; charset=utf-8", csp, &payload);
+        }
         if path.starts_with("/dns-query") && (method == "POST" || method == "GET") {
             let (st, ct, payload) = handle_doh_dns_query(&body, &self.data_dir, "ns.webcivics.net");
             return Self::write_http_response(&mut stream, st, if st == 200 { "OK" } else { "Bad Request" }, ct, csp, &payload);
@@ -335,6 +340,11 @@ impl WebizenHostDaemon {
         let (_, b_ipfs) = Self::raw_http_call(http_addr, &format!("GET /ipfs/{cid} HTTP/1.1\r\nHost: localhost\r\n\r\n"))?;
         let (h_git, _) = Self::raw_http_call(http_addr, "GET /git/webcivics-ns.git/info/refs?service=git-upload-pack HTTP/1.1\r\nHost: localhost\r\n\r\n")?;
         if b_ipfs != b"HumanCentricCommonsSlice" || !h_git.starts_with("HTTP/1.1 200 OK") { return Err("IPFS block or Git Smart HTTP verification failed"); }
+        let (h_att, b_att) = Self::raw_http_call(http_addr, "GET /sanctuary/status HTTP/1.1\r\nHost: localhost\r\n\r\n")?;
+        let att_text = String::from_utf8_lossy(&b_att);
+        if !h_att.starts_with("HTTP/1.1 200 OK") || !att_text.contains("\"hardware_attested_vault\":false") || att_text.to_ascii_lowercase().contains("hardware-attested vault") {
+            return Err("GET /sanctuary/status must fail closed without an isolating profile");
+        }
         let (_, b_sanc) = Self::raw_http_call(http_addr, "POST /sanctuary/backup HTTP/1.1\r\nHost: localhost\r\nContent-Length: 18\r\n\r\nSanctuaryKeepTest1")?;
         let (_, b_rec) = Self::raw_http_call(http_addr, "POST /sanctuary/recover HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n")?;
         let (_, b_settle) = Self::raw_http_call(http_addr, "POST /commons/settle HTTP/1.1\r\nHost: localhost\r\nContent-Length: 17\r\n\r\namount_cents=2500")?;
