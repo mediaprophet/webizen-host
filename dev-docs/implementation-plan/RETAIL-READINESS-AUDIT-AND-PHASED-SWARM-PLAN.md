@@ -1,5 +1,7 @@
 # Webizen-Host: Comprehensive Retail-Readiness Forensic Audit Report & Phased Swarm Implementation Plan
 
+> **Historical record:** Completion statements and test counts in this document do not establish current production readiness. Use the [2026-11-12 complete VPS renewal](VPS-PRODUCT-RENEWAL-2026-11-12.md) and its [delivery tracker](VPS-RENEWAL-DELIVERY-TRACKER-2026-11-12.md) for current scope and fresh acceptance requirements. Existing implementation findings must be rechecked against the selected source revisions.
+
 _Date: 2026-10-27 | Workspace: `C:\github\webizen-host` (linked with `c:\github\qualiaDB` & `c:\github\aether`)_  
 _Current Verified Baseline: `WP-01` through `WP-25` (`9` crates, `46` `.rs` files all strictly `< 500` lines, `77/77` workspace tests passing, `0` forbidden nomenclature occurrences)_
 

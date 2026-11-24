@@ -10,7 +10,15 @@ use crate::http_routes_ext::encode_quin_receipt;
 use webizen_host_core::{pack_context, pack_metadata, pack_predicate, q_hash, validate_human_centric_nomenclature, NQuin, PermissiveRoutingLane, SensitivityClass, CBOR_LD_MEDIA_TYPE, OP_AUTHORIZATION_GRANT, OP_OBLIGATE, OP_PARACONSISTENT_REVIEW, OP_PERMIT};
 use webizen_host_ingest::append_quin_to_journal;
 use webizen_host_sandbox::{CapabilityFamily, Tier1VibeCell, Tier2QAppIsolate, VibeEffectLevel, VibeValue};
-use webizen_host_stewardship::{CooperativeQuorumEngine, DelegatedResourceKind, DelegatedResourcePermit, DelegationPriorityTier, FamilyHouseholdStewardship, FamilyMemberRole, GovernedAgentDelegation, HandleLocatorState, HostResourceBudgetPool, KeyDerivationPolicy, ResourceDelegationVerdict, SuspendedQuorumTx, WhoAndHandlePlaneRegistry, SUSPENDED_TX_QUEUE_SLOTS};
+use webizen_host_stewardship::{
+    build_seeded_civics_au_human_rights_observatory, build_seeded_family_village_personal_vps,
+     mint_zero_identity_verifiable_truthfulness_proof, AustralianCivicsJurisdiction,
+    CooperativeQuorumEngine, DelegatedResourceKind, DelegatedResourcePermit,
+    DelegationPriorityTier, FamilyHouseholdStewardship, FamilyMemberRole, FamilyVpsAccessOutcome,
+    GovernedAgentDelegation, HandleLocatorState, HostResourceBudgetPool,
+    HumanRightsCivicsIssueDomain, KeyDerivationPolicy, ResourceDelegationVerdict,
+    SuspendedQuorumTx, WhoAndHandlePlaneRegistry, SUSPENDED_TX_QUEUE_SLOTS,
+};
 
 pub const CBOR_LD_PREFIX: [u8; 4] = [0xD9, 0x05, 0x01, 1];
 
@@ -248,6 +256,319 @@ pub fn handle_stewardship_route(data_dir: &Path, journal_path: &Path, method: &s
                 Err(e) => Err(e),
             }
         }
+        ("GET", "/stewardship/family-vps") => {
+            let vps = build_seeded_family_village_personal_vps();
+            let seats_html: String = vps
+                .seats
+                .iter()
+                .map(|s| {
+                    format!(
+                        "<li><strong>{}</strong> (<code>{}</code>) — {} ({} MiB SlgArena)</li>",
+                        s.display_name, s.personal_subdomain, s.natural_person_did, s.isolated_slg_arena_mib
+                    )
+                })
+                .collect();
+            let works_html: String = vps
+                .family_works
+                .iter()
+                .map(|w| {
+                    format!(
+                        "<li><strong>{}</strong> (<code>{}</code>) — {} | Owner: <code>{}</code> | Qaps: <code>{}</code></li>",
+                        w.title,
+                        w.shopfront_subdomain,
+                        w.craft_archetype,
+                        w.owner_principal_did,
+                        w.hosted_qap_ids.join(", ")
+                    )
+                })
+                .collect();
+            let bridges_html: String = vps
+                .school_bridges
+                .iter()
+                .map(|b| {
+                    format!(
+                        "<li><strong>{}</strong>: <code>{}</code> &leftrightarrow; <code>{}</code> ({}) — Guardian Quorum: {}/{}</li>",
+                        b.bridge_id,
+                        b.child_school_subdomain,
+                        b.school_institution_domain,
+                        b.school_institution_name,
+                        b.approving_guardian_dids.len(),
+                        b.required_guardian_quorum
+                    )
+                })
+                .collect();
+            let html = format!(
+                "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'self'\"><title>Family, Household &amp; Village Small-Business Personal VPS</title></head><body><main><h1>Family, Household &amp; Village Small-Business Personal VPS ({})</h1><p>Topology: {} | Local Sanctuary Keep: <code>{}</code> | Online Relay: <code>{}</code></p><section><h2>Household Member Seats (42 MiB SlgArena Isolation)</h2><ul>{seats_html}</ul></section><section><h2>Compartment-Isolated Village Craft &amp; Clinical Works</h2><ul>{works_html}</ul></section><section><h2>Child &amp; Dependent Guardian-Approved School Federation Bridges</h2><ul>{bridges_html}</ul></section></main></body></html>",
+                vps.homestead_root_domain,
+                vps.topology.label(),
+                vps.local_sanctuary_bind,
+                vps.online_relay_bind.as_deref().unwrap_or("N/A")
+            );
+            Ok(Some((200, "text/html; charset=utf-8", html.into_bytes())))
+        }
+        ("GET", "/stewardship/family-vps.cbor-ld") => {
+            let vps = build_seeded_family_village_personal_vps();
+            let mut buf = Vec::with_capacity(512);
+            buf.extend_from_slice(&CBOR_LD_PREFIX);
+            buf.extend_from_slice(
+                format!(
+                    "vps|id={}|domain={}|topology={}|seats={}|works={}|school_bridges={}\n",
+                    vps.vps_node_id,
+                    vps.homestead_root_domain,
+                    vps.topology.label(),
+                    vps.seats.len(),
+                    vps.family_works.len(),
+                    vps.school_bridges.len()
+                )
+                .as_bytes(),
+            );
+            Ok(Some((200, CBOR_LD_MEDIA_TYPE, buf)))
+        }
+        ("POST", "/stewardship/family-vps/craft-work") => {
+            let form = parse_urlencoded_form(std::str::from_utf8(body).unwrap_or(""));
+            let work_id = form
+                .get("work_id")
+                .map(String::as_str)
+                .unwrap_or("WORK-FATHER-FORGE");
+            let caller_did = form
+                .get("caller_did")
+                .map(String::as_str)
+                .unwrap_or("did:webizen:person:alex-mercer");
+            check_nomenclature(work_id)?;
+            check_nomenclature(caller_did)?;
+            let vps = build_seeded_family_village_personal_vps();
+            match vps.authorize_family_craft_work_operation(work_id, caller_did, 2026) {
+                FamilyVpsAccessOutcome::PermittedAdultCraftWork { receipt_quin, .. } => {
+                    append_quin_to_journal(journal_path, &receipt_quin)?;
+                    Ok(Some((200, CBOR_LD_MEDIA_TYPE, encode_quin_receipt(&receipt_quin))))
+                }
+                FamilyVpsAccessOutcome::BlockedFailClosed {
+                    reason,
+                    receipt_quin,
+                } => {
+                    append_quin_to_journal(journal_path, &receipt_quin)?;
+                    Ok(Some((403, "text/plain; charset=utf-8", reason.into_bytes())))
+                }
+                _ => Ok(Some((403, "text/plain; charset=utf-8", b"Forbidden".to_vec()))),
+            }
+        }
+        ("POST", "/stewardship/family-vps/school-bridge") => {
+            let form = parse_urlencoded_form(std::str::from_utf8(body).unwrap_or(""));
+            let child_did = form
+                .get("child_did")
+                .map(String::as_str)
+                .unwrap_or("did:webizen:person:leo-mercer");
+            let school_domain = form
+                .get("school_domain")
+                .map(String::as_str)
+                .unwrap_or("melbourne-commons-school.edu.au");
+            let is_tracker = form
+                .get("commercial_tracker")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
+            check_nomenclature(child_did)?;
+            check_nomenclature(school_domain)?;
+            let vps = build_seeded_family_village_personal_vps();
+            match vps.evaluate_child_school_interaction(child_did, school_domain, is_tracker, 2026)
+            {
+                FamilyVpsAccessOutcome::PermittedGuardianApprovedSchoolExchange {
+                    receipt_quin,
+                    ..
+                } => {
+                    append_quin_to_journal(journal_path, &receipt_quin)?;
+                    Ok(Some((200, CBOR_LD_MEDIA_TYPE, encode_quin_receipt(&receipt_quin))))
+                }
+                FamilyVpsAccessOutcome::BlockedFailClosed {
+                    reason,
+                    receipt_quin,
+                } => {
+                    append_quin_to_journal(journal_path, &receipt_quin)?;
+                    Ok(Some((403, "text/plain; charset=utf-8", reason.into_bytes())))
+                }
+                _ => Ok(Some((403, "text/plain; charset=utf-8", b"Forbidden".to_vec()))),
+            }
+        }
+        ("GET", "/civics-au/observatory") => {
+            let obs = build_seeded_civics_au_human_rights_observatory();
+            let stats_html: String = obs
+                .statistical_series
+                .iter()
+                .map(|s| {
+                    format!(
+                        "<li><strong>[{}] {}</strong> ({} · {}) — Verified Unique Constituents: <code>{}</code> (k-Anonymity &ge; 5: <code>{}</code>) · Mean Severity: <code>{:?}</code> · Median Delay: <code>{:?} days</code> · Evidence Act Backed: <code>{:?}%</code></li>",
+                        s.series_id,
+                        s.issue_domain.title(),
+                        s.jurisdiction.iso_code(),
+                        s.electorate_or_region_scope,
+                        s.verified_unique_constituent_count,
+                        s.k_anonymity_threshold_satisfied,
+                        s.published_mean_severity_score,
+                        s.published_median_unresolved_days,
+                        s.corroborated_evidence_act_backing_pct
+                    )
+                })
+                .collect();
+            let parl_html: String = obs
+                .parliamentary_engagements
+                .iter()
+                .map(|p| {
+                    format!(
+                        "<li><strong>[{}] {}</strong> ({} · Reg: <code>{}</code>) — Series: <code>{}</code> · Action: {} · Hansard/Committee: <code>{}</code> · Blind Constituent Nullifier Receipts: <code>{}</code></li>",
+                        p.engagement_id,
+                        p.parliamentarian_name_and_title,
+                        p.jurisdiction.iso_code(),
+                        p.parliamentary_register_credential_id,
+                        p.linked_statistical_series_id,
+                        p.parliamentary_response_and_action_commitment,
+                        p.hansard_or_committee_reference,
+                        p.constituent_nullifier_blind_reply_tokens.len()
+                    )
+                })
+                .collect();
+            let html = format!(
+                "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'self'\"><title>civics.au — Australian Human-Rights &amp; Civics Statistical Observatory</title></head><body><main><h1>civics.au — Australian Human-Rights &amp; Civics Statistical Observatory</h1><h2>Anonymised k-Anonymous Statistical Series</h2><ul>{stats_html}</ul><h2>Parliamentary (Civic) Constituent Engagements</h2><ul>{parl_html}</ul></main></body></html>"
+            );
+            Ok(Some((200, "text/html; charset=utf-8", html.into_bytes())))
+        }
+        ("GET", "/civics-au/observatory.cbor-ld") => {
+            let obs = build_seeded_civics_au_human_rights_observatory();
+            let mut buf = Vec::with_capacity(512);
+            buf.extend_from_slice(&CBOR_LD_PREFIX);
+            buf.extend_from_slice(
+                format!(
+                    "civics_au|domain={}|series={}|testimonies={}|parliamentary_engagements={}\n",
+                    obs.primary_domain,
+                    obs.statistical_series.len(),
+                    obs.testimonies.len(),
+                    obs.parliamentary_engagements.len()
+                )
+                .as_bytes(),
+            );
+            Ok(Some((200, CBOR_LD_MEDIA_TYPE, buf)))
+        }
+        ("POST", "/civics-au/testimony") => {
+            let form = parse_urlencoded_form(std::str::from_utf8(body).unwrap_or(""));
+            let secret_seed = form
+                .get("sanctuary_secret_seed")
+                .map(String::as_str)
+                .unwrap_or("sanctuary_seed_new_constituent");
+            let electorate = form
+                .get("electorate")
+                .map(String::as_str)
+                .unwrap_or("Melbourne");
+            let confidence: u16 = form
+                .get("confidence_permille")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(992);
+            let evidence_digest = form
+                .get("evidence_act_digest")
+                .map(String::as_str)
+                .unwrap_or("qar://evidence-act-s69/corroborated-record.qar");
+            let summary = form
+                .get("deidentified_summary")
+                .map(String::as_str)
+                .unwrap_or("De-identified constituent lived-experience statement backed by Evidence Act primary artifact.");
+            let remedy = form
+                .get("proposed_remedy")
+                .map(String::as_str)
+                .unwrap_or("Enforce statutory human-rights Duty-of-Inquiry review.");
+            check_nomenclature(summary)?;
+            check_nomenclature(remedy)?;
+
+            let evidences: Vec<&str> = if evidence_digest.trim().is_empty() {
+                Vec::new()
+            } else {
+                vec![evidence_digest]
+            };
+
+            let proof = match mint_zero_identity_verifiable_truthfulness_proof(
+                secret_seed,
+                HumanRightsCivicsIssueDomain::SocialSecurityNdisAndAutomatedWelfareFairness.code(),
+                "2026-11",
+                AustralianCivicsJurisdiction::Victoria,
+                electorate,
+                confidence,
+                &evidences,
+                summary,
+            ) {
+                Ok(p) => p,
+                Err(reason) => {
+                    return Ok(Some((403, "text/plain; charset=utf-8", reason.into_bytes())));
+                }
+            };
+
+            let mut obs = build_seeded_civics_au_human_rights_observatory();
+            match obs.submit_anonymised_verifiable_testimony(
+                "TESTIMONY-LIVE-ROUTE",
+                AustralianCivicsJurisdiction::Victoria,
+                electorate,
+                "Victoria",
+                HumanRightsCivicsIssueDomain::SocialSecurityNdisAndAutomatedWelfareFairness,
+                85,
+                120,
+                summary,
+                remedy,
+                proof,
+                2026,
+            ) {
+                Ok(rec) => {
+                    append_quin_to_journal(journal_path, &rec.receipt_quin)?;
+                    Ok(Some((
+                        200,
+                        CBOR_LD_MEDIA_TYPE,
+                        encode_quin_receipt(&rec.receipt_quin),
+                    )))
+                }
+                Err(reason) => Ok(Some((403, "text/plain; charset=utf-8", reason.into_bytes()))),
+            }
+        }
+        ("POST", "/civics-au/parliamentary-engage") => {
+            let form = parse_urlencoded_form(std::str::from_utf8(body).unwrap_or(""));
+            let mp_did = form
+                .get("mp_did")
+                .map(String::as_str)
+                .unwrap_or("did:webizen:person:hon-sarah-chen-mp");
+            let mp_name = form
+                .get("mp_name")
+                .map(String::as_str)
+                .unwrap_or("Hon. Sarah Chen MP");
+            let cred_id = form
+                .get("parliamentary_credential")
+                .map(String::as_str)
+                .unwrap_or("AU-PARL-VIC-MP-042");
+            let action = form
+                .get("action_commitment")
+                .map(String::as_str)
+                .unwrap_or("Tabled constituent statistical dossier in Parliamentary Committee.");
+            check_nomenclature(mp_did)?;
+            check_nomenclature(mp_name)?;
+            check_nomenclature(action)?;
+
+            let mut obs = build_seeded_civics_au_human_rights_observatory();
+            match obs.record_parliamentary_constituent_engagement(
+                "PARL-ENGAGE-LIVE-ROUTE",
+                AustralianCivicsJurisdiction::Victoria,
+                "Melbourne",
+                mp_did,
+                mp_name,
+                cred_id,
+                HumanRightsCivicsIssueDomain::SocialSecurityNdisAndAutomatedWelfareFairness,
+                "STATS-AU-VIC-WELFARE-2026Q4",
+                action,
+                "Hansard Ref 2026-11",
+                2026,
+            ) {
+                Ok(thread) => {
+                    append_quin_to_journal(journal_path, &thread.receipt_quin)?;
+                    Ok(Some((
+                        200,
+                        CBOR_LD_MEDIA_TYPE,
+                        encode_quin_receipt(&thread.receipt_quin),
+                    )))
+                }
+                Err(reason) => Ok(Some((403, "text/plain; charset=utf-8", reason.into_bytes()))),
+            }
+        }
         _ => Ok(None),
     }
 }
@@ -430,6 +751,49 @@ mod tests {
 
         let (st_bad, _, _) = handle_qapp_route(&dir, &journal, "POST", "/qapps/invoke", b"app_id=org.webizen.storytold.world&scoped_path=/volumes/tenant_a/qapp_storytold/../secret.q42").unwrap().unwrap();
         assert_eq!(st_bad, 403);
+
+        // Verify live Family & Village Personal VPS routes (GET HTML, GET CBOR-LD, POST craft-work, POST school-bridge)
+        let (st_fv, _, html_fv) = handle_stewardship_route(&dir, &journal, "GET", "/stewardship/family-vps", b"").unwrap().unwrap();
+        assert_eq!(st_fv, 200);
+        assert!(std::str::from_utf8(&html_fv).unwrap().contains("forge.mercer-homestead.au"));
+
+        let (st_fvc, _, cbor_fv) = handle_stewardship_route(&dir, &journal, "GET", "/stewardship/family-vps.cbor-ld", b"").unwrap().unwrap();
+        assert_eq!((st_fvc, &cbor_fv[0..3]), (200, &[0xD9, 0x05, 0x01][..]));
+
+        let (st_cw_ok, _, b_cw_ok) = handle_stewardship_route(&dir, &journal, "POST", "/stewardship/family-vps/craft-work", b"work_id=WORK-FATHER-FORGE&caller_did=did:webizen:person:alex-mercer").unwrap().unwrap();
+        assert_eq!((st_cw_ok, &b_cw_ok[0..3]), (200, &[0xD9, 0x05, 0x01][..]));
+
+        let (st_cw_deny, _, _) = handle_stewardship_route(&dir, &journal, "POST", "/stewardship/family-vps/craft-work", b"work_id=WORK-MOTHER-APOTHECARY&caller_did=did:webizen:person:alex-mercer").unwrap().unwrap();
+        assert_eq!(st_cw_deny, 403);
+
+        let (st_sb_ok, _, b_sb_ok) = handle_stewardship_route(&dir, &journal, "POST", "/stewardship/family-vps/school-bridge", b"child_did=did:webizen:person:leo-mercer&school_domain=melbourne-commons-school.edu.au&commercial_tracker=false").unwrap().unwrap();
+        assert_eq!((st_sb_ok, &b_sb_ok[0..3]), (200, &[0xD9, 0x05, 0x01][..]));
+
+        let (st_sb_deny, _, _) = handle_stewardship_route(&dir, &journal, "POST", "/stewardship/family-vps/school-bridge", b"child_did=did:webizen:person:leo-mercer&school_domain=melbourne-commons-school.edu.au&commercial_tracker=true").unwrap().unwrap();
+        assert_eq!(st_sb_deny, 403);
+
+        // Verify live civics.au Human-Rights Statistical Observatory, Zero-Identifier Verifiable Testimony, and Parliamentary Engagement routes
+        let (st_ca, _, html_ca) = handle_stewardship_route(&dir, &journal, "GET", "/civics-au/observatory", b"").unwrap().unwrap();
+        assert_eq!(st_ca, 200);
+        assert!(std::str::from_utf8(&html_ca).unwrap().contains("STATS-AU-VIC-WELFARE-2026Q4"));
+
+        let (st_cac, _, cbor_ca) = handle_stewardship_route(&dir, &journal, "GET", "/civics-au/observatory.cbor-ld", b"").unwrap().unwrap();
+        assert_eq!((st_cac, &cbor_ca[0..3]), (200, &[0xD9, 0x05, 0x01][..]));
+
+        let (st_t_ok, _, b_t_ok) = handle_stewardship_route(&dir, &journal, "POST", "/civics-au/testimony", b"sanctuary_secret_seed=seed_99&electorate=Melbourne&confidence_permille=994&evidence_act_digest=qar://evidence-act-s69/doc1.qar&deidentified_summary=De-identified+constituent+statement").unwrap().unwrap();
+        assert_eq!((st_t_ok, &b_t_ok[0..3]), (200, &[0xD9, 0x05, 0x01][..]));
+
+        // Reject testimony that leaks a personal DID in the summary
+        let (st_t_leak, _, _) = handle_stewardship_route(&dir, &journal, "POST", "/civics-au/testimony", b"sanctuary_secret_seed=seed_99&electorate=Melbourne&confidence_permille=994&evidence_act_digest=qar://evidence-act-s69/doc1.qar&deidentified_summary=My+DID+is+did:webizen:person:alex-mercer").unwrap().unwrap();
+        assert_eq!(st_t_leak, 403);
+
+        // Verify Parliamentary engagement route (valid vs invalid parliamentary credential)
+        let (st_p_ok, _, b_p_ok) = handle_stewardship_route(&dir, &journal, "POST", "/civics-au/parliamentary-engage", b"parliamentary_credential=AU-PARL-VIC-MP-042").unwrap().unwrap();
+        assert_eq!((st_p_ok, &b_p_ok[0..3]), (200, &[0xD9, 0x05, 0x01][..]));
+
+        let (st_p_bad, _, _) = handle_stewardship_route(&dir, &journal, "POST", "/civics-au/parliamentary-engage", b"parliamentary_credential=UNVERIFIED-CRED").unwrap().unwrap();
+        assert_eq!(st_p_bad, 403);
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

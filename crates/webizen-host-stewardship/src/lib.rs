@@ -24,6 +24,13 @@ use webizen_host_core::{
 
 pub const SUSPENDED_TX_QUEUE_SLOTS: usize = 32;
 
+pub mod civics_au_human_rights_observatory;
+pub mod device_mesh_and_vps_trade;
+pub mod village_family_vps;
+pub use civics_au_human_rights_observatory::*;
+pub use device_mesh_and_vps_trade::*;
+pub use village_family_vps::*;
+
 /// Handle-Plane lifecycle state enforced by the `Collapse Detector` (`Handle revoke ≠ who-erase`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HandleLocatorState {
@@ -447,5 +454,257 @@ mod tests {
                 priority_tier: DelegationPriorityTier::P0GuardianshipAndEmergency,
             }
         );
+
+        // Verify Multi-Person Family, Household & Village Small-Business Personal VPS
+        let vps = build_seeded_family_village_personal_vps();
+        assert_eq!(vps.seats.len(), 4);
+        assert_eq!(vps.family_works.len(), 3);
+        assert_eq!(vps.school_bridges.len(), 2);
+
+        // Father owns WORK-FATHER-FORGE; Mother is isolated from Father's forge and Father is isolated from Mother's clinical apothecary
+        assert!(matches!(
+            vps.authorize_family_craft_work_operation(
+                "WORK-FATHER-FORGE",
+                "did:webizen:person:alex-mercer",
+                2026
+            ),
+            FamilyVpsAccessOutcome::PermittedAdultCraftWork { .. }
+        ));
+        assert!(matches!(
+            vps.authorize_family_craft_work_operation(
+                "WORK-MOTHER-APOTHECARY",
+                "did:webizen:person:alex-mercer",
+                2026
+            ),
+            FamilyVpsAccessOutcome::BlockedFailClosed { .. }
+        ));
+        assert!(matches!(
+            vps.authorize_family_craft_work_operation(
+                "WORK-MOTHER-APOTHECARY",
+                "did:webizen:person:dr-elena-rostova",
+                2026
+            ),
+            FamilyVpsAccessOutcome::PermittedAdultCraftWork { .. }
+        ));
+        // Both Father and Mother co-steward WORK-FAMILY-COMMONS
+        assert!(matches!(
+            vps.authorize_family_craft_work_operation(
+                "WORK-FAMILY-COMMONS",
+                "did:webizen:person:dr-elena-rostova",
+                2026
+            ),
+            FamilyVpsAccessOutcome::PermittedAdultCraftWork { .. }
+        ));
+        // Child Leo interacts with guardian-approved school, while commercial trackers/strangers are blocked
+        assert!(matches!(
+            vps.evaluate_child_school_interaction(
+                "did:webizen:person:leo-mercer",
+                "melbourne-commons-school.edu.au",
+                false,
+                2026
+            ),
+            FamilyVpsAccessOutcome::PermittedGuardianApprovedSchoolExchange { .. }
+        ));
+        assert!(matches!(
+            vps.evaluate_child_school_interaction(
+                "did:webizen:person:leo-mercer",
+                "melbourne-commons-school.edu.au",
+                true,
+                2026
+            ),
+            FamilyVpsAccessOutcome::BlockedFailClosed { .. }
+        ));
+
+        // Verify Multi-Device Availability Mesh (Phone Elevator + Sleeping Laptop + Mac Mini Home Server / VPS Persistence)
+        let mut mesh = build_seeded_multi_device_persistence_mesh();
+        let env1 = mesh.dispatch_respecting_availability(
+            "ENV-MAIL-01",
+            "did:webizen:person:dr-elena-rostova",
+            DispatchedPayloadKind::QdpRelationshipScopedMail,
+            "Clinical Autonomic Follow-Up while laptop is offline",
+            "sha256_mail_payload_01",
+            false,
+            2026,
+        );
+        assert_eq!(
+            env1.delivery_state,
+            SpoolDeliveryState::SpooledAtRecipientPersistenceLayerAwaitingWorkstation
+        );
+        assert_eq!(
+            env1.target_persistence_node_id.as_deref(),
+            Some("DEV-MAC-MINI-HOME-SERVER")
+        );
+
+        let env2 = mesh.dispatch_respecting_availability(
+            "ENV-SETTLE-02",
+            "did:webizen:person:marcus-vance",
+            DispatchedPayloadKind::CooperativeProjectClaimOrSettlement,
+            "Stage-8 Settlement Co-Sign Request (Requires Phone Elevation)",
+            "sha256_settle_payload_02",
+            true,
+            2026,
+        );
+        assert_eq!(
+            env2.delivery_state,
+            SpoolDeliveryState::SpooledAtRecipientPersistenceLayerAwaitingWorkstation
+        );
+
+        // Elevate permission on Phone while Laptop is still offline
+        let st_elev = mesh
+            .elevate_permission_on_phone("ENV-SETTLE-02", "ed25519_ml_dsa_87_phone_cosign_alex")
+            .unwrap();
+        assert_eq!(
+            st_elev,
+            SpoolDeliveryState::ElevatedByPhoneCosignerAwaitingWorkstationHydration
+        );
+
+        // Wake Laptop and drain both spooled envelopes from the Mac Mini persistence layer
+        let drained = mesh.wake_workstation_and_drain_spool();
+        assert_eq!(drained, 2);
+        assert!(mesh
+            .spooled_envelopes
+            .iter()
+            .all(|e| e.delivery_state == SpoolDeliveryState::DeliveredAndHydratedOnWorkstation));
+
+        // Verify ATO Modulus-89 Australian ABN validator & Nominated VPS Installation with Trade/Cost-Recovery
+        assert_eq!(
+            validate_australian_abn_mod89("51 824 753 556").unwrap(),
+            "51 824 753 556"
+        );
+        assert!(validate_australian_abn_mod89("51 824 753 557").is_err());
+
+        let nom_abn = VpsProviderNominationInfo {
+            provider_name: "BinaryLane Melbourne".to_string(),
+            region_and_jurisdiction_iso: "AU-VIC".to_string(),
+            public_ipv4: "203.0.113.42".to_string(),
+            public_ipv6: Some("2001:db8:42::1".to_string()),
+            ssh_port: 22,
+            bootstrap_auth_fingerprint: "SHA256:mercer-homestead-ed25519-key".to_string(),
+            primary_qdp_domain: "forge.mercer-homestead.au".to_string(),
+            steward_natural_person_did: "did:webizen:person:alex-mercer".to_string(),
+            monthly_bandwidth_quota_gib: 2000,
+            storage_quota_gib: 160,
+            raw_australian_abn: Some("51 824 753 556".to_string()),
+            trading_or_homestead_name: "Mercer Village Forge & Precision CAD Fabrication".to_string(),
+            is_non_profit_cooperative: false,
+            projected_annual_turnover_cents: 9_500_000, // $95,000 AUD (>= $75,000 GST threshold)
+            monthly_provider_invoice_cost_cents: 4_500, // $45/month VPS & bandwidth cost recovery
+        };
+        let plan = instigate_nominated_vps_installation(&nom_abn, 2026).unwrap();
+        assert!(plan.auto_gst_escrow_enabled);
+        assert_eq!(plan.qcdn_cost_recovery_pool_target_cents, 54_000);
+        assert!(plan
+            .generated_qdp_dns_txt_record
+            .contains("qdp:abn \"51 824 753 556\""));
+        assert!(plan.receipt_quin.verify_parity());
+
+        // Verify WSL2 Linux Kernel Compatibility Bridge & Windows-to-Webizen Primary OS Migration Capsule
+        let wsl_bridge = build_wsl2_linux_kernel_bridge_profile(true);
+        assert_eq!(
+            wsl_bridge.substrate_mode,
+            Wsl2AndPrimaryOsSubstrateMode::WindowsHostWithWsl2KernelBridgeOffload
+        );
+        assert!(wsl_bridge.ebpf_socket_quota_enforcement_active);
+        assert!(wsl_bridge.nftables_deontic_split_horizon_active);
+        assert!(wsl_bridge.ext4_posix_mmap_vault_active);
+
+        let capsule = seal_windows_to_webizen_primary_os_migration_capsule(
+            "did:webizen:person:alex-mercer",
+            wsl_bridge.substrate_mode,
+            4,
+            3,
+            2,
+            "ed25519_ml_dsa_87_phone_cosign_primary_os_cutover_alex",
+            2026,
+        )
+        .unwrap();
+        assert!(capsule.evidentiary_timestamps_preserved_across_os_wipe);
+        assert_eq!(capsule.preserved_q42_volumes_count, 4);
+        assert_eq!(capsule.preserved_qap_packages_count, 3);
+        assert_eq!(capsule.preserved_qar_evidentiary_archives_count, 2);
+        assert!(capsule.receipt_quin.verify_parity());
+
+        // Verify Progressive Desktop & Mobile Onboarding Confidence Ladder & Multi-Account Machine Assignments
+        let seats = build_seeded_machine_onboarding_account_assignments();
+        assert_eq!(seats.len(), 4);
+        assert_eq!(
+            seats[0].confidence_tier,
+            OnboardingConfidenceTier::Tier3HighAssuranceMultiFactorPrincipal
+        );
+        assert!(seats[0].aggregate_confidence_permille >= 960 && seats[0].aggregate_confidence_permille < 1000);
+        assert_eq!(
+            seats[1].confidence_tier,
+            OnboardingConfidenceTier::Tier3HighAssuranceMultiFactorPrincipal
+        );
+        assert_eq!(
+            seats[2].confidence_tier,
+            OnboardingConfidenceTier::Tier2DesktopAndMobilePaired
+        );
+        assert_eq!(
+            seats[3].confidence_tier,
+            OnboardingConfidenceTier::Tier1LocalApparatusBound
+        );
+        // Same OS login ("alex") hosts both his Personal Sanctuary seat (:8080) and Delegated Agent seat (:8083)
+        // in strictly isolated vault paths and ports
+        assert_eq!(seats[0].os_account_username, seats[3].os_account_username);
+        assert_ne!(seats[0].isolated_vault_rel_path, seats[3].isolated_vault_rel_path);
+        assert_ne!(seats[0].dedicated_loopback_port, seats[3].dedicated_loopback_port);
+        assert!(seats.iter().all(|s| s.receipt_quin.verify_parity()));
+
+        // Verify civics.au Australian Human-Rights & Civics Statistical Observatory,
+        // Identifier-Free Verifiable Testimony (Zero-Who-Leak + Evidence Act Backing),
+        // k-Anonymity Suppression (< 5), and Parliamentary (Civic) Constituent Engagement
+        let mut obs = build_seeded_civics_au_human_rights_observatory();
+        assert_eq!(obs.primary_domain, "civics.au");
+        assert_eq!(obs.testimonies.len(), 3);
+        assert_eq!(obs.statistical_series.len(), 3);
+        assert_eq!(obs.parliamentary_engagements.len(), 2);
+        assert!(obs.statistical_series[0].k_anonymity_threshold_satisfied);
+        assert_eq!(obs.statistical_series[0].published_median_unresolved_days, Some(165));
+        assert!(!obs.parliamentary_engagements[0].constituent_nullifier_blind_reply_tokens.is_empty());
+
+        // Small cohort (< 5 verified constituents) must automatically suppress fine-grained scores
+        let suppressed = obs.compile_k_anonymous_statistical_series(
+            "STATS-SMALL-COHORT-SUPPRESSED",
+            AustralianCivicsJurisdiction::Tasmania,
+            "Remote Tasmanian LGA (< 5 constituents)",
+            HumanRightsCivicsIssueDomain::WhistleblowerAndDutyOfInquiryAccountability,
+            2,
+            2026,
+        );
+        assert!(!suppressed.k_anonymity_threshold_satisfied);
+        assert_eq!(suppressed.published_mean_severity_score, None);
+        assert_eq!(suppressed.published_median_unresolved_days, None);
+
+        // Duplicate Sybil nullifier on the same issue epoch must be rejected fail-closed
+        let dup_proof = obs.testimonies[0].truthfulness_proof.clone();
+        assert!(obs
+            .submit_anonymised_verifiable_testimony(
+                "TESTIMONY-DUP-SYBIL",
+                AustralianCivicsJurisdiction::Victoria,
+                "Melbourne",
+                "Melbourne",
+                HumanRightsCivicsIssueDomain::SocialSecurityNdisAndAutomatedWelfareFairness,
+                90,
+                100,
+                "Attempted duplicate Sybil submission",
+                "Remedy",
+                dup_proof,
+                2026,
+            )
+            .is_err());
+
+        // Testimony containing a personal DID or email must be rejected by the Zero-Identifier Privacy Gate
+        assert!(mint_zero_identity_verifiable_truthfulness_proof(
+            "secret_seed",
+            "HR-CIVICS-HOUSING-ICESCR11",
+            "2026-11",
+            AustralianCivicsJurisdiction::Victoria,
+            "Melbourne",
+            990,
+            &["qar://evidence-01"],
+            "My personal DID is did:webizen:person:alex-mercer",
+        )
+        .is_err());
     }
 }

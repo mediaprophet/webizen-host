@@ -1,5 +1,7 @@
 The webizen web-host server stack
 
+> **2026-11-12 product direction:** The [complete VPS renewal plan](implementation-plan/VPS-PRODUCT-RENEWAL-2026-11-12.md) extends these definitions. Node.js, static sites, Python jobs and other admitted application runtimes are supported alongside native QualiaDB/Vibe/QApps. Earlier replacement-only wording does not exclude these workloads. The renewal also specifies complete host/fleet operations, large ontology and NLP/CML rebuilding, namespace and permissive commons light houses, and static CDN/WASM delivery.
+
 The stack is designed for installation on VPS services and/or as an extension to a locally installed webizen-desktop / qualiadb install.
 
 It needs to replace cpanel and similar, which means it needs to have all the functionality provided by those alternatives.  It should do this in a manner that both utilises qualiadb and then also acts to improve the stack, as a consequence of doing the work.

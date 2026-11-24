@@ -1,6 +1,13 @@
 # Webizen & QualiaDB Human-Centric VPS Hosting Platform (`webizen-host`) — Master Implementation Plan
 
+> **Current implementation entry point — 15 November 2026:** Use the [Grok handover](GROK-HANDOVER-2026-11-15.md), which reconciles updated upstream HMC capabilities and defines IP-01–IP-16, the requirements ledger and acceptance evidence for the complete VPS product.
+
+> **Current planning entry point — 2026-11-12:** Read the [complete VPS product renewal](VPS-PRODUCT-RENEWAL-2026-11-12.md), [ontology/NLP/CML and light house pipeline](ONTOLOGY-CML-LIGHT-HOUSE-PIPELINE-2026-11-12.md), and [delivery tracker](VPS-RENEWAL-DELIVERY-TRACKER-2026-11-12.md). They extend the [S00–S16 full-specification plan](WEBIZEN-HOST-FULL-SPEC-SWARM-PLAN.md) with first-class Node.js hosting, complete VPS/fleet operations, versioned semantic rebuilding, static CDN distribution and bounded WASM processing. The WP descriptions and completion claims below are historical; current acceptance requires fresh end-to-end evidence. Where product direction or sequencing conflicts, the renewal takes precedence without dropping retained requirements.
+
 **Program ID:** `IMPL-WEBIZEN-VPS-0.0.40`  
+
+The renewal also includes [HMC assets and interactive world hosting](HMC-INTERACTIVE-WORLDS-2026-11-12.md): retained and published assets use HMC containers, with Etalon/hypermedia-production/QualiaDB integration and WORLD-01–05 acceptance gates required for the complete VPS release.
+
 **Specification Baseline:** [`webizen_qualiadb_vps_hosting_specification.md`](../webizen_qualiadb_vps_hosting_specification.md) & [`project definitions.md`](../project%20definitions.md)  
 **Codebase Baseline:** QualiaDB `0.0.40-dev` (`c:\github\qualiaDB`), Aether (`c:\github\aether`), and `webizen-host` (`c:\github\webizen-host`)  
 **Last Updated:** 2026-10-26  

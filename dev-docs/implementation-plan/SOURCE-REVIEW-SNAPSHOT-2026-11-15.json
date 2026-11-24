@@ -1,0 +1,224 @@
+{
+  "schema": "webizen.planning-source-review/v1",
+  "review_date": "2026-11-15",
+  "timezone": "Australia/Sydney",
+  "captured_utc": "2026-11-15T07:47:31.3116869Z",
+  "qualification": "Source inspection only; not an atomic snapshot, complete build closure or passing test receipt.",
+  "repositories": [
+    {
+      "repository": "webizen-host",
+      "path": "C:/github/webizen-host",
+      "revision": "436cd68e4b7e5d74a76e44b8db2c7c7c64686f8f",
+      "revision_exit": 0,
+      "status_exit": 0,
+      "changed_entry_count": 15,
+      "status_note": "Count includes tracked and untracked status entries; directories may aggregate files."
+    },
+    {
+      "repository": "qualiaDB",
+      "path": "C:/github/qualiaDB",
+      "revision": "4ec9ab3dfb2eabf8b19af8c10bcf52c714c5c994",
+      "revision_exit": 0,
+      "status_exit": 0,
+      "changed_entry_count": 0,
+      "status_note": "Count includes tracked and untracked status entries; directories may aggregate files."
+    },
+    {
+      "repository": "etalon",
+      "path": "C:/github/etalon",
+      "revision": "057545fc14bc1202a167b9a76a8f82e246c1738f",
+      "revision_exit": 0,
+      "status_exit": 0,
+      "changed_entry_count": 1,
+      "status_note": "Count includes tracked and untracked status entries; directories may aggregate files."
+    },
+    {
+      "repository": "hypermedia-production",
+      "path": "C:/github/hypermedia-production",
+      "revision": "a01384e6b79fa0f80d4de0d0de94da38f184b3d0",
+      "revision_exit": 0,
+      "status_exit": 0,
+      "changed_entry_count": 0,
+      "status_note": "Count includes tracked and untracked status entries; directories may aggregate files."
+    },
+    {
+      "repository": "synth",
+      "path": "C:/github/synth",
+      "revision": "2d6113875573745b40b1dee49deafadaefa86e86",
+      "revision_exit": 0,
+      "status_exit": 0,
+      "changed_entry_count": 153,
+      "status_note": "Count includes tracked and untracked status entries; directories may aggregate files."
+    },
+    {
+      "repository": "ecopunk",
+      "path": "C:/github/ecopunk",
+      "revision": "f28235135f98df7d6b81a2f12ba341cc9e13a403",
+      "revision_exit": 0,
+      "status_exit": 0,
+      "changed_entry_count": 0,
+      "status_note": "Count includes tracked and untracked status entries; directories may aggregate files."
+    },
+    {
+      "repository": "ns",
+      "path": "C:/github/ns",
+      "revision": "a0ef9c74a1242f1fc0c67045f08cfad081521d69",
+      "revision_exit": 0,
+      "status_exit": 0,
+      "changed_entry_count": 0,
+      "status_note": "Count includes tracked and untracked status entries; directories may aggregate files."
+    }
+  ],
+  "selected_files": [
+    {
+      "path": "C:/github/webizen-host/Cargo.toml",
+      "bytes": 1181,
+      "sha256": "f63a0ee83ad9c1b943233330fb4c73c230775efc17d631898ebe33309549de31"
+    },
+    {
+      "path": "C:/github/webizen-host/crates/webizen-host-workbench/src/http_daemon.rs",
+      "bytes": 54655,
+      "sha256": "d4fe05072ea94328a0da1e1ceeb5fcd286428c93d9d4bc90e802da19ad25a95f"
+    },
+    {
+      "path": "C:/github/webizen-host/crates/webizen-host-workbench/src/auth_and_session.rs",
+      "bytes": 17134,
+      "sha256": "4c5bf54dd37f80a95836e0596ed32bd56f53e16b7aacabea16e8de24ab48ec77"
+    },
+    {
+      "path": "C:/github/webizen-host/crates/webizen-host-workbench/src/retail_setup_wizard.rs",
+      "bytes": 20954,
+      "sha256": "f5853ddfe07dbc9fb092c89b3a99c04dcc638f7ec2911b0378b335df37b6c4e5"
+    },
+    {
+      "path": "C:/github/qualiaDB/Cargo.toml",
+      "bytes": 9233,
+      "sha256": "512670619ecd9b5421d67dec713f995271d5df18d7f48a08e6ae6b919fea2cb7"
+    },
+    {
+      "path": "C:/github/qualiaDB/Cargo.lock",
+      "bytes": 407088,
+      "sha256": "9ce3fda6bbc8fa555d13caf61654d34935dc4197afc13ee8c9d3fcd12de86b6d"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/Cargo.toml",
+      "bytes": 17296,
+      "sha256": "e38ae280cc238b57c686eb17883709a04b72145e5fc74ebdb59d89a617adc34a"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/stream/mod.rs",
+      "bytes": 408,
+      "sha256": "bf5e4f99663f2c6b39108482b2a64be8465f0844f1805a2f63bb37b437e9323c"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/stream/index/mod.rs",
+      "bytes": 543,
+      "sha256": "2a09533bc70e4b631ba9808a9392dca06181ee038dee00f00c09fd77baf6c3f1"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/stream/proof/mod.rs",
+      "bytes": 600,
+      "sha256": "22ee3ab6e21b4e46ad9120d9ae314ca16165851e509f2fe0eea1959e933bf564"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/stream/http/mod.rs",
+      "bytes": 1603,
+      "sha256": "60179d7bbbec871043a6d950b8887144654ce930795764b4129d2d4193908e58"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/stream/mixed/mod.rs",
+      "bytes": 807,
+      "sha256": "6b4b68c1260b12a83f1d37ead39b787015391df3056d95b5a8254cb1f48fac62"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/stream/runtime/owner.rs",
+      "bytes": 4752,
+      "sha256": "8ea53652e594a7c4c954d06b1d6e3a0a4d4393e89e83e4d37efb7d59462e4c56"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/stream/storage/native/mod.rs",
+      "bytes": 780,
+      "sha256": "db17baea3225f48a1513c8e7f56e600c20fe7daedbb264fd34e375e737f8a37f"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/stream/formats/mod.rs",
+      "bytes": 1220,
+      "sha256": "62ecda54bd00012e21f876bc9b88ab027965adae03fcc3cc7590f5ee0fab20b8"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/reader_limits.rs",
+      "bytes": 974,
+      "sha256": "283a05321f1b19142f9926bb4253167d4ed5e36d525b57f8d2dcf77f396c8918"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/bundle/streaming_hydration.rs",
+      "bytes": 20154,
+      "sha256": "d8d80baf11bdd0eca55686dd084c24105bbe10bc95e304528d8a1611fc38446c"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/webizen-render/src/volumetric_hmc_stream.rs",
+      "bytes": 29724,
+      "sha256": "1301e76c86ed9fd1835bfbded85ecea8de4e6a226fc0c22475db425448a8c782"
+    },
+    {
+      "path": "C:/github/qualiaDB/crates/qualia-core-db/src/net/peer/replication/qbdl/service/mod.rs",
+      "bytes": 7022,
+      "sha256": "a95ccb7e8e7b16d659181463ed25c121241b26b2158c6afba0d0424af2a98378"
+    },
+    {
+      "path": "C:/github/qualiaDB/docs/manuals/standards/hmc-container-format.md",
+      "bytes": 15310,
+      "sha256": "c79d8341a948a907b21d9bbd75816f97eb7d6bdf53f14158919f632c39e75eaf"
+    },
+    {
+      "path": "C:/github/qualiaDB/docs/manuals/standards/qualia-decentralized-network-fabric/qdnf-imp/qbdl-streaming/progress-log.md",
+      "bytes": 30390,
+      "sha256": "8ac6f32328295e6ea14a8894cd3e8f9b439e17020288329a1cdbd382425327a5"
+    },
+    {
+      "path": "C:/github/etalon/crates/etalon-render/src/lib.rs",
+      "bytes": 2476,
+      "sha256": "4db9def24e5fc9a62a1655efea261246c308c0849bdf8a0b5f170c64febecf85"
+    },
+    {
+      "path": "C:/github/etalon/crates/etalon-sim/src/lib.rs",
+      "bytes": 10345,
+      "sha256": "a3caa06a64e39197500598a1674c9c464634339814c2cff26b13c67b6a57502a"
+    },
+    {
+      "path": "C:/github/hypermedia-production/crates/asset-production-vibe/src/lib.rs",
+      "bytes": 22785,
+      "sha256": "e2adde6375419d54c15e7ee5cef5263ca4945338c93e1846cbf51abbde7b3d07"
+    },
+    {
+      "path": "C:/github/synth/src/production/package.rs",
+      "bytes": 7731,
+      "sha256": "880c025c1be3e446cb84c6251686e7f06755e91504a18d6a047f7200022dd582"
+    },
+    {
+      "path": "C:/github/ecopunk/crates/ecopunk-wasm/src/lib.rs",
+      "bytes": 57814,
+      "sha256": "9393cdf0409184e41bbd7d2a721fc2cb1cd81b16bc34c0e061c0a97aa2236c33"
+    },
+    {
+      "path": "C:/github/ns/package.json",
+      "bytes": 1283,
+      "sha256": "a277f061b76f439fd4ac28c7eab0ccb0d03def04b2646575e61b5e74f5dcdfff"
+    },
+    {
+      "path": "C:/github/hypermedia-production/crates/asset-production-vibe/src/operations_catalog.rs",
+      "bytes": 96538,
+      "sha256": "f2100fbbe1a6b89247031ffedac07f4730e1c44061c0289cbbca3052b8f610cd"
+    },
+    {
+      "path": "C:/github/hypermedia-production/Cargo.toml",
+      "bytes": 805,
+      "sha256": "f888526f3f246341b25be6aff9fb7fa0c98cf6b36fb6c9b043278700364c9609"
+    },
+    {
+      "path": "C:/github/synth/Cargo.toml",
+      "bytes": 5303,
+      "sha256": "b84ed2d42b8f198b777fb4fcb08e59cb1388688f6192b489745de60b67b3848b"
+    }
+  ]
+}

@@ -1,6 +1,10 @@
 # Webizen & QualiaDB Human-Centric VPS Hosting Platform (`webizen-host`)
 
-Turnkey Linux VPS hosting platform, cPanel/WHM replacement, and online extension relay (`:8080` ↔ `:4242`) engineered on the **QualiaDB `0.0.40`** and **Webizen** stack.
+Webizen Host is being developed into a complete Human-Centric Linux VPS platform for QualiaDB projects, Node.js and other applications, with multi-host operations, domain routing, Socially Defined Networking, and semantic publishing. The current codebase is not yet qualified as a useful production VPS product.
+
+**Implementation handover:** Start with the [15 November Grok handover](dev-docs/implementation-plan/GROK-HANDOVER-2026-11-15.md). It includes the updated QualiaDB/HMC source review, a detailed first implementation package, the complete package sequence, requirements and acceptance evidence. HMC storage and interactive worlds remain part of the full VPS scope.
+
+The [2026-11-12 complete VPS renewal plan](dev-docs/implementation-plan/VPS-PRODUCT-RENEWAL-2026-11-12.md) is the current product planning entry point. It includes [large ontology processing, NLP/CML renewal and light house services](dev-docs/implementation-plan/ONTOLOGY-CML-LIGHT-HOUSE-PIPELINE-2026-11-12.md), static CDN delivery and bounded WASM client processing. The [delivery tracker](dev-docs/implementation-plan/VPS-RENEWAL-DELIVERY-TRACKER-2026-11-12.md) records the required acceptance gates; historical feature descriptions and test counts below do not establish release readiness.
 
 ## Architecture & Crate Layout (`WP-01` – `WP-08`)
 
@@ -16,6 +20,10 @@ Turnkey Linux VPS hosting platform, cPanel/WHM replacement, and online extension
 
 ## Documentation & Implementation Plan
 
+- [Complete VPS Product Renewal](dev-docs/implementation-plan/VPS-PRODUCT-RENEWAL-2026-11-12.md)
+- [Ontology, NLP, CML and Light House Pipeline](dev-docs/implementation-plan/ONTOLOGY-CML-LIGHT-HOUSE-PIPELINE-2026-11-12.md)
+- [HMC Assets and Interactive World Hosting](dev-docs/implementation-plan/HMC-INTERACTIVE-WORLDS-2026-11-12.md)
+- [VPS Renewal Delivery Tracker](dev-docs/implementation-plan/VPS-RENEWAL-DELIVERY-TRACKER-2026-11-12.md)
 - [Master Implementation Plan (`dev-docs/implementation-plan/00-MASTER-IMPLEMENTATION-PLAN.md`)](dev-docs/implementation-plan/00-MASTER-IMPLEMENTATION-PLAN.md)
 - [Architecture Specification (`dev-docs/webizen_qualiadb_vps_hosting_specification.md`)](dev-docs/webizen_qualiadb_vps_hosting_specification.md)
 - [Project Definitions (`dev-docs/project definitions.md`)](dev-docs/project%20definitions.md)

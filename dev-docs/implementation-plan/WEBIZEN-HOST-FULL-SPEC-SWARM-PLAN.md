@@ -1,5 +1,7 @@
 # Webizen Host Full Specification Implementation Swarm Plan
 
+> **Product renewal — 2026-11-12:** The [complete VPS plan](VPS-PRODUCT-RENEWAL-2026-11-12.md), [semantic pipeline](ONTOLOGY-CML-LIGHT-HOUSE-PIPELINE-2026-11-12.md) and [delivery tracker](VPS-RENEWAL-DELIVERY-TRACKER-2026-11-12.md) extend this programme. Retain S00–S16 requirements, but use the renewal's delivery sequence so installation, Node.js/Qualia hosting, operations and restore become useful early. Multi-host lifecycle, refreshed NLP/CML, large out-of-core ontology processing and CDN/WASM delivery are explicit product requirements. Baseline observations, provider/model guidance and costs below are dated historical inputs, not current qualification or estimates.
+
 **Status:** Proposed execution plan; implementation has not started under this plan.  
 **Date:** 2026-10-28, Australia/Sydney.  
 **Goal:** Fully implement the capabilities in [Webizen Host.md](../../docs/Webizen%20Host.md), through independently verified production integrations across Webizen Host, QualiaDB, and the Qualia App Framework.  
