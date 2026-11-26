@@ -1,5 +1,6 @@
 # Local Rust build outputs
 /target/
+/target-*/
 /target-attestation-n4/
 /target-anvil-n4/
 /target-vibe-n4/

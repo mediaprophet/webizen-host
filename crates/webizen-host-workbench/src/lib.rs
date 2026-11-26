@@ -370,8 +370,8 @@ impl SmtpWireServer {
 
 pub mod vps_deployment;
 pub use vps_deployment::{
-    write_linux_vps_deployment_bundle, HostPersistentState, VpsDeploymentBundle,
-    VpsDeploymentPaths,
+    write_debian_native_profile_bundles, write_linux_vps_deployment_bundle,
+    DebianProfileBundlePaths, HostPersistentState, VpsDeploymentBundle, VpsDeploymentPaths,
 };
 
 pub mod persona_ui;

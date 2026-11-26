@@ -1,0 +1,89 @@
+name: Webizen Host Debian Native Release
+
+# PLAN-WEBIZEN-DEBIAN-NATIVE-PROFILES-2026-11-26 WP-5 (Phase 1 host workflow).
+# Builds webizen-hostd inside debian:bookworm so the glibc baseline stays 2.36.
+
+on:
+  push:
+    branches: ["main", "0.0.40-*", "0.0.41-*"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debian-bookworm:
+    name: Debian bookworm ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    container: debian:bookworm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+            rust_target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            rust_target: aarch64-unknown-linux-gnu
+
+    steps:
+      - name: Install Debian bookworm build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config \
+            libssl-dev binutils file zstd dpkg-dev
+
+      - name: Checkout webizen-host
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Run workbench unit tests (isolated target dir)
+        run: |
+          cargo test --manifest-path Cargo.toml -p webizen-host-workbench \
+            --target-dir target-debian-profiles --no-fail-fast
+
+      - name: Build webizen-hostd with webizen-host cargo profile
+        run: |
+          cargo build --manifest-path Cargo.toml -p webizen-host-workbench \
+            --bin webizen-hostd --profile webizen-host \
+            --target ${{ matrix.rust_target }} \
+            --target-dir target-debian-profiles
+
+      - name: Verify Debian glibc 2.36 baseline and no WebKit2GTK
+        run: |
+          BIN="target-debian-profiles/${{ matrix.rust_target }}/webizen-host/webizen-hostd"
+          if [ ! -x "$BIN" ]; then
+            BIN="target-debian-profiles/webizen-host/webizen-hostd"
+          fi
+          if [ -f ../qap-compiler/packaging/debian/verify-debian-binary.sh ]; then
+            bash ../qap-compiler/packaging/debian/verify-debian-binary.sh --profile webizen-host --bin "$BIN"
+          else
+            if command -v readelf >/dev/null 2>&1; then
+              if readelf --version-info "$BIN" | grep -Eq 'GLIBC_2\.(37|38|39)'; then
+                echo "G-DEBIAN-GLIBC: binary requires GLIBC_2.37+" >&2
+                exit 1
+              fi
+              if readelf -d "$BIN" | grep -Eqi 'libwebkit2gtk|libjavascriptcoregtk'; then
+                echo "G-DEBIAN-GLIBC: WebKit2GTK/JavaScriptCore linked" >&2
+                exit 1
+              fi
+            fi
+            echo "G-DEBIAN-GLIBC: $BIN accepted on debian:bookworm (${{ matrix.arch }})"
+          fi
+
+      - name: Upload Debian native binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: webizen-hostd-debian-bookworm-${{ matrix.arch }}
+          path: |
+            target-debian-profiles/${{ matrix.rust_target }}/webizen-host/webizen-hostd
+            target-debian-profiles/webizen-host/webizen-hostd
+          if-no-files-found: warn

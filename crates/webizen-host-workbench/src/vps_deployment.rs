@@ -364,11 +364,15 @@ pub fn write_linux_vps_deployment_bundle(
     );
 
     let build_deb = format!(
-        "#!/usr/bin/env bash\n# Webizen-Host Debian Package Builder (dpkg-deb) — {domain}\nset -euo pipefail\n\
-         PKG_ROOT=\"${{1:-./build/webizen-hostd_0.1.0_amd64}}\"\n\
+        "#!/usr/bin/env bash\n# Webizen-Host Debian Package Builder (dpkg-deb) — {domain}\n# Multi-arch: amd64 | arm64 | armhf. Debian 12 bookworm glibc 2.36 baseline.\nset -euo pipefail\n\
+         ARCH=\"${{2:-amd64}}\"\nPROFILE=\"${{3:-webizen-host}}\"\n\
+         PKG_ROOT=\"${{1:-./build/webizen-hostd_0.1.0_${{ARCH}}}}\"\n\
+         case \"$ARCH\" in amd64|arm64|armhf) ;; *) echo \"Unsupported Debian arch: $ARCH\" >&2; exit 1 ;; esac\n\
          install -d -m 0755 \"$PKG_ROOT/DEBIAN\" \"$PKG_ROOT/usr/local/bin\" \"$PKG_ROOT/lib/systemd/system\" \"$PKG_ROOT/etc\"\n\
-         cat > \"$PKG_ROOT/DEBIAN/control\" <<'EOF'\nPackage: webizen-hostd\nVersion: 0.1.0\nSection: net\nPriority: optional\nArchitecture: amd64\n\
-         Maintainer: Webizen Human-Centric Stewardship <steward@{domain}>\nDescription: Webizen Human-Centric Personal & Family Host Daemon\nEOF\n\
+         cat > \"$PKG_ROOT/DEBIAN/control\" <<EOF\nPackage: webizen-hostd\nVersion: 0.1.0\nSection: net\nPriority: optional\nArchitecture: $ARCH\n\
+         Depends: libc6 (>= 2.36), libssl3, ca-certificates, nftables\n\
+         Maintainer: Webizen Human-Centric Stewardship <steward@{domain}>\n\
+         Description: Webizen Human-Centric Personal & Family Host Daemon ($PROFILE)\nEOF\n\
          dpkg-deb --build \"$PKG_ROOT\"\n"
     );
 
@@ -386,6 +390,8 @@ pub fn write_linux_vps_deployment_bundle(
         fs::write(path, content)?;
     }
 
+    let _ = write_debian_native_profile_bundles(data_dir, state)?;
+
     Ok(VpsDeploymentPaths {
         deploy_dir,
         systemd_unit_path,
@@ -394,6 +400,260 @@ pub fn write_linux_vps_deployment_bundle(
         caddyfile_path,
         containerfile_path,
         backup_cron_path,
+    })
+}
+
+/// Generated file paths for Debian native Second-OS / IoT profile bundles (`<data_dir>/deploy/profiles/`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DebianProfileBundlePaths {
+    pub profiles_dir: PathBuf,
+    pub wsl_conf_path: PathBuf,
+    pub wslconfig_sample_path: PathBuf,
+    pub sanctuary_mount_guard_path: PathBuf,
+    pub lima_yaml_path: PathBuf,
+    pub iot_headless_service_path: PathBuf,
+    pub iot_gpio_rules_path: PathBuf,
+    pub iot_display_service_path: PathBuf,
+}
+
+fn wsl_conf_contents() -> String {
+    "# Webizen Debian Second-OS Subsystem — Sanctuary Keep isolation from host cloud-sync\n\
+     # Human rights, human dignity, and human agency require native ext4 vaults.\n\
+     [boot]\n\
+     systemd=true\n\
+     \n\
+     [automount]\n\
+     enabled=false\n\
+     \n\
+     [network]\n\
+     generateResolvConf=true\n\
+     \n\
+     [interop]\n\
+     enabled=true\n"
+        .to_string()
+}
+
+fn wslconfig_sample_contents() -> String {
+    "# Recommended Windows %UserProfile%\\.wslconfig for the Webizen Debian Second-OS appliance.\n\
+     # Mirrored LAN networking lets the laptop pair Raspberry Pi / robotics / home-automation instruments.\n\
+     [wsl2]\n\
+     networkingMode=mirrored\n\
+     firewall=true\n\
+     dnsTunneling=true\n\
+     autoProxy=true\n\
+     memory=2GB\n\
+     processors=2\n"
+        .to_string()
+}
+
+fn sanctuary_mount_guard_sh() -> String {
+    "#!/usr/bin/env bash\n\
+     # Sanctuary Keep mount guard — Second-OS native Linux ext4 isolation\n\
+     # Aborts startup if Sanctuary Keep vaults would land on host cloud-sync filesystems.\n\
+     # Copyright (c) 2026 Timothy Charles Holborn | License: CC BY-NC-ND 4.0\n\
+     set -euo pipefail\n\
+     \n\
+     SANCTUARY_PATHS=(\n\
+       /var/lib/webizen-host\n\
+       /var/lib/qualia/sanctuary\n\
+     )\n\
+     FORBIDDEN_FS=\"9p|drvfs|virtiofs|cifs|ntfs\"\n\
+     \n\
+     fail_closed() {\n\
+       echo \"Sanctuary Keep protection: $1\" >&2\n\
+       echo \"Human rights, human dignity, and human agency require Sanctuary Keep vaults to reside on native Linux ext4 virtual disks, never on /mnt/c, 9p, drvfs, virtiofs, cifs, or ntfs host mounts.\" >&2\n\
+       exit 1\n\
+     }\n\
+     \n\
+     for p in \"${SANCTUARY_PATHS[@]}\"; do\n\
+       case \"$p\" in\n\
+         /mnt/c|/*/mnt/c/*) fail_closed \"$p is under /mnt/c (Windows host mount)\" ;;\n\
+       esac\n\
+       if [ -e \"$p\" ]; then\n\
+         fstype=\"$(findmnt -n -o FSTYPE --target \"$p\" 2>/dev/null || true)\"\n\
+         if echo \"$fstype\" | grep -Eqi \"$FORBIDDEN_FS\"; then\n\
+           fail_closed \"$p is mounted as '$fstype' (forbidden host passthrough)\"\n\
+         fi\n\
+         src=\"$(findmnt -n -o SOURCE --target \"$p\" 2>/dev/null || true)\"\n\
+         if echo \"$src\" | grep -Eqi \"$FORBIDDEN_FS\"; then\n\
+           fail_closed \"$p source '$src' is a forbidden host passthrough\"\n\
+         fi\n\
+       fi\n\
+     done\n\
+     \n\
+     echo \"Sanctuary Keep isolation verified: native Linux ext4 (or unbound path awaiting first boot).\"\n"
+        .to_string()
+}
+
+fn lima_yaml_contents(domain: &str, did: &str) -> String {
+    format!(
+        "# Webizen Debian Second-OS on macOS Apple Virtualization.framework (vmType vz, rosetta false)\n\
+         # Human-Centric Personal & Family Stewardship appliance — {domain} ({did})\n\
+         minimumLimaVersion: \"1.0.0\"\n\
+         vmType: \"vz\"\n\
+         rosetta:\n\
+           enabled: false\n\
+         os: Linux\n\
+         images:\n\
+           - location: \"https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2\"\n\
+             arch: \"x86_64\"\n\
+           - location: \"https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-arm64.qcow2\"\n\
+             arch: \"aarch64\"\n\
+         cpus: 2\n\
+         memory: \"2GiB\"\n\
+         disk: \"32GiB\"\n\
+         mounts: []\n\
+         networks:\n\
+           - lima: shared\n\
+         portForwards:\n\
+           - guestPort: 8080\n\
+             hostPort: 8080\n\
+           - guestPort: 4242\n\
+             hostPort: 4242\n\
+         containerd:\n\
+           system: false\n\
+           user: false\n\
+         provision:\n\
+           - mode: system\n\
+             script: |\n\
+               #!/bin/bash\n\
+               set -eux -o pipefail\n\
+               mkdir -p /var/lib/webizen-host /var/lib/qualia/sanctuary\n\
+               chmod 0700 /var/lib/qualia/sanctuary\n\
+               echo \"Webizen Debian Second-OS ready for steward {did} on {domain}\"\n"
+    )
+}
+
+fn iot_headless_service(domain: &str, did: &str) -> String {
+    format!(
+        "# Webizen IoT Headless Instrument — Raspberry Pi / robotics / home automation\n\
+         # Governed instrument of a Natural Person; never an independent legal peer\n\
+         # Paired to steward {did} on {domain} via local did:qi + ML-KEM-768 + Ed25519 + ZCAP-LD\n\
+         [Unit]\n\
+         Description=Webizen IoT Headless Instrument (paired to steward {did})\n\
+         After=network-online.target\n\
+         Wants=network-online.target\n\
+         \n\
+         [Service]\n\
+         Type=simple\n\
+         User=webizen\n\
+         Group=webizen\n\
+         WorkingDirectory=/var/lib/webizen-host\n\
+         Environment=\"WEBIZEN_HOST_DATA_DIR=/var/lib/webizen-host\"\n\
+         Environment=\"WEBIZEN_PARENT_STEWARD_DID={did}\"\n\
+         Environment=\"WEBIZEN_PARENT_HOST={domain}\"\n\
+         Environment=\"WEBIZEN_NATIVE_PROFILE=webizen-iot-headless\"\n\
+         Environment=\"WEBIZEN_UNPAIRED_STATE=SanctuaryInstrumentUnpaired\"\n\
+         ExecStart=/usr/local/bin/webizen-hostd --serve /var/lib/webizen-host --profile webizen-iot-headless\n\
+         Restart=on-failure\n\
+         RestartSec=5s\n\
+         ProtectSystem=strict\n\
+         ProtectHome=true\n\
+         PrivateTmp=true\n\
+         ReadWritePaths=/var/lib/webizen-host\n\
+         NoNewPrivileges=true\n\
+         MemoryMax=256M\n\
+         \n\
+         [Install]\n\
+         WantedBy=multi-user.target\n"
+    )
+}
+
+fn iot_gpio_udev_rules() -> String {
+    "# Webizen IoT GPIO / I2C / SPI / UART access for governed robotics instruments\n\
+     KERNEL==\"gpiochip*\", GROUP=\"webizen\", MODE=\"0660\"\n\
+     KERNEL==\"i2c-[0-9]*\", GROUP=\"webizen\", MODE=\"0660\"\n\
+     KERNEL==\"spidev*\", GROUP=\"webizen\", MODE=\"0660\"\n\
+     KERNEL==\"ttyAMA*\", GROUP=\"webizen\", MODE=\"0660\"\n\
+     KERNEL==\"ttyUSB*\", GROUP=\"webizen\", MODE=\"0660\"\n"
+        .to_string()
+}
+
+fn iot_display_service(domain: &str, did: &str) -> String {
+    format!(
+        "# Webizen IoT Display Signage Kiosk — QECP collect != activate\n\
+         # Vulkan/GLES presentation with vello-cpu-softbuffer fallback. Paired to steward {did} on {domain}.\n\
+         [Unit]\n\
+         Description=Webizen IoT Display Signage (paired to steward {did})\n\
+         After=network-online.target\n\
+         Wants=network-online.target\n\
+         \n\
+         [Service]\n\
+         Type=simple\n\
+         User=webizen\n\
+         Group=webizen\n\
+         WorkingDirectory=/var/lib/webizen-host\n\
+         Environment=\"WEBIZEN_HOST_DATA_DIR=/var/lib/webizen-host\"\n\
+         Environment=\"WEBIZEN_PARENT_STEWARD_DID={did}\"\n\
+         Environment=\"WEBIZEN_PARENT_HOST={domain}\"\n\
+         Environment=\"WEBIZEN_NATIVE_PROFILE=webizen-iot-display\"\n\
+         Environment=\"WGPU_BACKEND=vulkan,gl\"\n\
+         Environment=\"AETHER_NATIVE_CPU_FALLBACK=1\"\n\
+         Environment=\"WEBIZEN_SIGNAGE_COLLECT_NE_ACTIVATE=1\"\n\
+         ExecStart=/usr/local/bin/webizen-hostd --serve /var/lib/webizen-host --profile webizen-iot-display\n\
+         Restart=on-failure\n\
+         RestartSec=5s\n\
+         ProtectSystem=strict\n\
+         NoNewPrivileges=true\n\
+         MemoryMax=1024M\n\
+         \n\
+         [Install]\n\
+         WantedBy=multi-user.target\n"
+    )
+}
+
+/// Write Second-OS (WSL2 / Lima) and IoT headless/display deployment bundles into
+/// `<data_dir>/deploy/profiles/`. Every artifact is fail-closed through
+/// `validate_human_centric_nomenclature`.
+pub fn write_debian_native_profile_bundles(
+    data_dir: &Path,
+    state: &HostPersistentState,
+) -> io::Result<DebianProfileBundlePaths> {
+    state.validate_nomenclature()?;
+    let (domain, did) = (&state.primary_domain, &state.steward_did_qi);
+
+    let profiles_dir = data_dir.join("deploy").join("profiles");
+    let wsl_dir = profiles_dir.join("wsl-second-os");
+    let lima_dir = profiles_dir.join("lima-macos");
+    let iot_headless_dir = profiles_dir.join("iot-headless");
+    let iot_display_dir = profiles_dir.join("iot-display");
+    fs::create_dir_all(&wsl_dir)?;
+    fs::create_dir_all(&lima_dir)?;
+    fs::create_dir_all(&iot_headless_dir)?;
+    fs::create_dir_all(&iot_display_dir)?;
+
+    let wsl_conf_path = wsl_dir.join("wsl.conf");
+    let wslconfig_sample_path = wsl_dir.join("dot-wslconfig.sample");
+    let sanctuary_mount_guard_path = wsl_dir.join("sanctuary-mount-guard.sh");
+    let lima_yaml_path = lima_dir.join("webizen-lima.yaml");
+    let iot_headless_service_path = iot_headless_dir.join("webizen-iot-headless.service");
+    let iot_gpio_rules_path = iot_headless_dir.join("99-webizen-iot-gpio.rules");
+    let iot_display_service_path = iot_display_dir.join("webizen-iot-display.service");
+
+    let artifacts: [(&PathBuf, String); 7] = [
+        (&wsl_conf_path, wsl_conf_contents()),
+        (&wslconfig_sample_path, wslconfig_sample_contents()),
+        (&sanctuary_mount_guard_path, sanctuary_mount_guard_sh()),
+        (&lima_yaml_path, lima_yaml_contents(domain, did)),
+        (&iot_headless_service_path, iot_headless_service(domain, did)),
+        (&iot_gpio_rules_path, iot_gpio_udev_rules()),
+        (&iot_display_service_path, iot_display_service(domain, did)),
+    ];
+    for (path, content) in artifacts {
+        validate_human_centric_nomenclature(&content)
+            .map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?;
+        fs::write(path, content)?;
+    }
+
+    Ok(DebianProfileBundlePaths {
+        profiles_dir,
+        wsl_conf_path,
+        wslconfig_sample_path,
+        sanctuary_mount_guard_path,
+        lima_yaml_path,
+        iot_headless_service_path,
+        iot_gpio_rules_path,
+        iot_display_service_path,
     })
 }
 
@@ -445,8 +705,84 @@ mod tests {
         assert!(container.contains("ENTRYPOINT [\"/usr/local/bin/webizen-hostd\""));
         assert!(cron.contains("webizen-hostd --check-config") && cron.contains("host_state.cbor-ld journal.q42j"));
         assert!(cloud_init.starts_with("#cloud-config") && build_deb.contains("dpkg-deb --build"));
+        assert!(build_deb.contains("ARCH=\"${2:-amd64}\""));
+        assert!(build_deb.contains("PROFILE=\"${3:-webizen-host}\""));
+        assert!(build_deb.contains("libc6 (>= 2.36)"));
+        assert!(build_deb.contains("arm64") && build_deb.contains("armhf"));
+        assert!(dir.join("deploy/profiles/wsl-second-os").is_dir());
+        assert!(dir.join("deploy/profiles/lima-macos").is_dir());
+        assert!(dir.join("deploy/profiles/iot-headless").is_dir());
+        assert!(dir.join("deploy/profiles/iot-display").is_dir());
 
         for doc in [&unit, &nft, &sh, &caddy, &container, &cron, &cloud_init, &build_deb] {
+            assert!(validate_human_centric_nomenclature(doc).is_ok());
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn debian_native_profile_bundles_cover_wsl_lima_and_iot_with_human_centric_nomenclature() {
+        static COUNTER: AtomicU64 = AtomicU64::new(100);
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "qualia_debian_profiles_test_{}_{}",
+            std::process::id(),
+            id
+        ));
+        let _ = fs::create_dir_all(&dir);
+        let state = HostPersistentState::default();
+        let paths = write_debian_native_profile_bundles(&dir, &state).unwrap();
+
+        let wsl_conf = fs::read_to_string(&paths.wsl_conf_path).unwrap();
+        assert!(wsl_conf.contains("systemd=true"));
+        assert!(wsl_conf.contains("enabled=false"));
+        assert!(wsl_conf.contains("[automount]"));
+
+        let wslconfig = fs::read_to_string(&paths.wslconfig_sample_path).unwrap();
+        assert!(wslconfig.contains("networkingMode=mirrored"));
+        assert!(wslconfig.contains("firewall=true"));
+
+        let guard = fs::read_to_string(&paths.sanctuary_mount_guard_path).unwrap();
+        assert!(guard.contains("/mnt/c"));
+        assert!(guard.contains("9p"));
+        assert!(guard.contains("drvfs"));
+        assert!(guard.contains("virtiofs"));
+        assert!(guard.contains("Sanctuary Keep"));
+        assert!(guard.contains("ext4"));
+
+        let lima = fs::read_to_string(&paths.lima_yaml_path).unwrap();
+        assert!(lima.contains("vmType: \"vz\""));
+        assert!(lima.contains("enabled: false"));
+        assert!(lima.contains("debian-12-genericcloud"));
+        assert!(lima.contains("guestPort: 8080"));
+        assert!(lima.contains("guestPort: 4242"));
+        assert!(lima.contains(&state.steward_did_qi));
+
+        let headless = fs::read_to_string(&paths.iot_headless_service_path).unwrap();
+        assert!(headless.contains("MemoryMax=256M"));
+        assert!(headless.contains("WEBIZEN_PARENT_STEWARD_DID="));
+        assert!(headless.contains(&state.steward_did_qi));
+        assert!(headless.contains("WEBIZEN_PARENT_HOST="));
+        assert!(headless.contains("SanctuaryInstrumentUnpaired"));
+        assert!(headless.contains("NoNewPrivileges=true"));
+        assert!(headless.contains("ProtectSystem=strict"));
+        assert!(headless.contains("never an independent legal peer"));
+
+        let udev = fs::read_to_string(&paths.iot_gpio_rules_path).unwrap();
+        assert!(udev.contains("gpiochip"));
+        assert!(udev.contains("i2c-"));
+        assert!(udev.contains("spidev"));
+        assert!(udev.contains("ttyAMA"));
+        assert!(udev.contains("ttyUSB"));
+
+        let display = fs::read_to_string(&paths.iot_display_service_path).unwrap();
+        assert!(display.contains("WGPU_BACKEND=vulkan,gl"));
+        assert!(display.contains("AETHER_NATIVE_CPU_FALLBACK=1"));
+        assert!(display.contains("WEBIZEN_SIGNAGE_COLLECT_NE_ACTIVATE=1"));
+        assert!(display.contains("MemoryMax=1024M"));
+        assert!(display.contains("collect != activate"));
+
+        for doc in [&wsl_conf, &wslconfig, &guard, &lima, &headless, &udev, &display] {
             assert!(validate_human_centric_nomenclature(doc).is_ok());
         }
         let _ = fs::remove_dir_all(&dir);

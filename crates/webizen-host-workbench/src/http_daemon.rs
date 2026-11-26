@@ -138,6 +138,7 @@ impl WebizenHostDaemon {
             if path == "/setup" { return Self::write_http_response(&mut stream, 200, "OK", "text/html; charset=utf-8", csp, crate::retail_setup_wizard::render_setup_wizard_html(&HostPersistentState::load_cbor_ld(&self.host_state_path).unwrap_or_default(), "203.0.113.42").as_bytes()); }
             if path == "/login" { return Self::write_http_response(&mut stream, 200, "OK", "text/html; charset=utf-8", csp, crate::retail_setup_wizard::render_login_page_html(&self.session_guard.steward_did_qi, None).as_bytes()); }
             if path == "/api/telemetry.cbor-ld" { return Self::write_http_response(&mut stream, 200, "OK", CBOR_LD_MEDIA_TYPE, csp, &LiveWorkbenchHydrator::encode_telemetry_cbor_ld(&LiveWorkbenchHydrator::collect_telemetry(&self.data_dir)?)); }
+            if path == "/api/profiles/debian-native.cbor-ld" { return Self::write_http_response(&mut stream, 200, "OK", CBOR_LD_MEDIA_TYPE, csp, &Self::encode_debian_native_profiles_cbor_ld()); }
             if path == "/studio/viewport.svg" { let (st, ct, svg_bytes) = handle_studio_viewport_svg(); return Self::write_http_response(&mut stream, st, "OK", ct, csp, &svg_bytes); }
             if let Some(scene) = path.strip_prefix("/studio/").and_then(|s| s.strip_suffix(".glb")) { return Self::write_http_response(&mut stream, 200, "OK", "model/gltf-binary", csp, &crate::vibe_3d_gltf_export::export_mesh_to_glb(scene, Vibe3dMeshPreset::from_name(scene), Vibe3dPbrShader::BioluminescentPlasma)); }
             if let Some(scene) = path.strip_prefix("/studio/").and_then(|s| s.strip_suffix(".obj")) { return Self::write_http_response(&mut stream, 200, "OK", "model/obj; charset=utf-8", csp, crate::vibe_3d_gltf_export::export_mesh_to_wavefront_obj(scene, Vibe3dMeshPreset::from_name(scene), Vibe3dPbrShader::BioluminescentPlasma).as_bytes()); }
@@ -287,6 +288,63 @@ impl WebizenHostDaemon {
         let mut payload = Vec::new();
         format_quins_to_rdf(&matched[..count], &vol, fmt, &mut payload)?;
         Self::write_http_response(stream, 200, "OK", fmt.content_type(), &[("Content-Security-Policy", STRICT_ZERO_JS_CSP)], &payload)
+    }
+
+    /// W3C CBOR-LD (`0xD9 0x05 0x01`) summary of the six Debian native profiles, glibc 2.36 baseline,
+    /// WSL2 `ext4` Sanctuary mount guard, and local IoT steward pairing requirement.
+    pub fn encode_debian_native_profiles_cbor_ld() -> Vec<u8> {
+        use std::collections::BTreeMap;
+        use vibe::Value;
+        let catalog = [
+            ("host", "webizen-hostd", "amd64", false, false),
+            ("desktop", "webizen-desktop-appliance", "amd64", false, false),
+            ("subsystem", "webizen-subsystem-wsl", "amd64", true, false),
+            ("mobile", "webizen-mobile-avf", "arm64", false, false),
+            ("iot-headless", "webizen-iot-headless", "arm64", false, true),
+            ("iot-display", "webizen-iot-display", "arm64", false, true),
+        ];
+        let profiles: Vec<Value> = catalog
+            .iter()
+            .map(|(slug, package, arch, ext4_guard, iot_pairing)| {
+                let mut rec = BTreeMap::new();
+                rec.insert("slug".into(), Value::String((*slug).into()));
+                rec.insert("package".into(), Value::String((*package).into()));
+                rec.insert("architecture".into(), Value::String((*arch).into()));
+                rec.insert("glibc_baseline".into(), Value::String("2.36".into()));
+                rec.insert(
+                    "ext4_sanctuary_mount_guard".into(),
+                    Value::Bool(*ext4_guard),
+                );
+                rec.insert(
+                    "local_iot_steward_pairing_required".into(),
+                    Value::Bool(*iot_pairing),
+                );
+                Value::Record(rec)
+            })
+            .collect();
+        let mut rec = BTreeMap::new();
+        rec.insert(
+            "schema".into(),
+            Value::String("https://ns.webcivics.net/host/debian-native-profiles".into()),
+        );
+        rec.insert("glibc_baseline".into(), Value::String("2.36".into()));
+        rec.insert(
+            "bookworm_and_trixie_compatible".into(),
+            Value::Bool(true),
+        );
+        rec.insert(
+            "wsl2_ext4_sanctuary_mount_guard".into(),
+            Value::String("rejects /mnt/c, 9p, drvfs, virtiofs".into()),
+        );
+        rec.insert(
+            "local_iot_steward_pairing".into(),
+            Value::String("NaturalAgent steward with legal capacity; instruments are not peers".into()),
+        );
+        rec.insert("profiles".into(), Value::List(profiles));
+        vibe::encode_value_cbor_ld(
+            &Value::Record(rec),
+            "https://ns.webcivics.net/host/debian-native-profiles",
+        )
     }
 
     pub fn spawn_background_server(data_dir: PathBuf) -> io::Result<(SocketAddr, Arc<AtomicBool>, JoinHandle<()>)> {
@@ -489,6 +547,74 @@ mod tests {
         assert!(h_glb.contains("model/gltf-binary") && &b_glb[0..4] == b"glTF" && h_obj.contains("model/obj") && b_obj.starts_with(b"#"));
         let journal_quins = replay_quin_journal(&data_dir.join("journal.q42j")).unwrap();
         assert!(journal_quins.len() >= 13 && journal_quins.iter().all(|q| q.verify_parity()));
+        shutdown.store(true, Ordering::Relaxed);
+        let _ = (TcpStream::connect(addr), handle.join(), fs::remove_dir_all(&data_dir));
+    }
+
+    #[test]
+    fn debian_native_profiles_cbor_ld_route_lists_six_profiles_and_glibc_236() {
+        static COUNTER: AtomicU64 = AtomicU64::new(9000);
+        let encoded = WebizenHostDaemon::encode_debian_native_profiles_cbor_ld();
+        assert_eq!(&encoded[0..3], &[0xD9, 0x05, 0x01]);
+        let (_ctx, value) = vibe::decode_value_cbor_ld(&encoded).expect("decode debian-native CBOR-LD");
+        let vibe::Value::Record(rec) = value else {
+            panic!("debian-native payload must be a record");
+        };
+        assert_eq!(
+            rec.get("glibc_baseline"),
+            Some(&vibe::Value::String("2.36".into()))
+        );
+        let vibe::Value::List(profiles) = rec.get("profiles").expect("profiles list") else {
+            panic!("profiles must be a list");
+        };
+        let slugs: Vec<String> = profiles
+            .iter()
+            .filter_map(|item| match item {
+                vibe::Value::Record(profile) => match profile.get("slug") {
+                    Some(vibe::Value::String(slug)) => Some(slug.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            slugs,
+            vec![
+                "host",
+                "desktop",
+                "subsystem",
+                "mobile",
+                "iot-headless",
+                "iot-display"
+            ]
+        );
+        let flag = |slug: &str, key: &str| -> bool {
+            profiles.iter().any(|item| match item {
+                vibe::Value::Record(profile) => {
+                    matches!(profile.get("slug"), Some(vibe::Value::String(s)) if s == slug)
+                        && matches!(profile.get(key), Some(vibe::Value::Bool(true)))
+                }
+                _ => false,
+            })
+        };
+        assert!(flag("subsystem", "ext4_sanctuary_mount_guard"));
+        assert!(flag("iot-headless", "local_iot_steward_pairing_required"));
+        assert!(flag("iot-display", "local_iot_steward_pairing_required"));
+        assert!(!flag("host", "local_iot_steward_pairing_required"));
+
+        let data_dir = std::env::temp_dir().join(format!(
+            "qualia_webizen_debian_profiles_api_{}_{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let (addr, shutdown, handle) = WebizenHostDaemon::spawn_background_server(data_dir.clone()).unwrap();
+        let (head, body) = WebizenHostDaemon::raw_http_call(
+            addr,
+            "GET /api/profiles/debian-native.cbor-ld HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        )
+        .unwrap();
+        assert!(head.starts_with("HTTP/1.1 200 OK"));
+        assert_eq!(body, encoded);
         shutdown.store(true, Ordering::Relaxed);
         let _ = (TcpStream::connect(addr), handle.join(), fs::remove_dir_all(&data_dir));
     }
