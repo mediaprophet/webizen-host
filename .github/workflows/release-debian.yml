@@ -39,18 +39,43 @@ jobs:
 
       - name: Checkout webizen-host
         uses: actions/checkout@v4
+        with:
+          path: webizen-host
+
+      - name: Checkout QualiaDB (for ../qualiaDB/crates/vibe)
+        uses: actions/checkout@v4
+        with:
+          repository: mediaprophet/qualiaDB
+          ref: 0.0.41.3
+          path: qualiaDB
+
+      - name: Checkout anvil (for ../../../anvil/crates/anvil-core)
+        uses: actions/checkout@v4
+        with:
+          repository: mediaprophet/anvil
+          ref: main
+          path: anvil
+
+      - name: Checkout qap-compiler (for packaging/debian scripts)
+        uses: actions/checkout@v4
+        with:
+          repository: mediaprophet/qap-compiler
+          path: qap-compiler
 
       - name: Install Rust toolchain
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustup target add ${{ matrix.rust_target }}
 
       - name: Run workbench unit tests (isolated target dir)
+        working-directory: webizen-host
         run: |
           cargo test --manifest-path Cargo.toml -p webizen-host-workbench \
             --target-dir target-debian-profiles --no-fail-fast
 
       - name: Build webizen-hostd with webizen-host cargo profile
+        working-directory: webizen-host
         run: |
           cargo build --manifest-path Cargo.toml -p webizen-host-workbench \
             --bin webizen-hostd --profile webizen-host \
@@ -59,31 +84,25 @@ jobs:
 
       - name: Verify Debian glibc 2.36 baseline and no WebKit2GTK
         run: |
-          BIN="target-debian-profiles/${{ matrix.rust_target }}/webizen-host/webizen-hostd"
+          BIN="webizen-host/target-debian-profiles/${{ matrix.rust_target }}/webizen-host/webizen-hostd"
           if [ ! -x "$BIN" ]; then
-            BIN="target-debian-profiles/webizen-host/webizen-hostd"
+            BIN="webizen-host/target-debian-profiles/webizen-host/webizen-hostd"
           fi
-          if [ -f ../qap-compiler/packaging/debian/verify-debian-binary.sh ]; then
-            bash ../qap-compiler/packaging/debian/verify-debian-binary.sh --profile webizen-host --bin "$BIN"
-          else
-            if command -v readelf >/dev/null 2>&1; then
-              if readelf --version-info "$BIN" | grep -Eq 'GLIBC_2\.(37|38|39)'; then
-                echo "G-DEBIAN-GLIBC: binary requires GLIBC_2.37+" >&2
-                exit 1
-              fi
-              if readelf -d "$BIN" | grep -Eqi 'libwebkit2gtk|libjavascriptcoregtk'; then
-                echo "G-DEBIAN-GLIBC: WebKit2GTK/JavaScriptCore linked" >&2
-                exit 1
-              fi
-            fi
-            echo "G-DEBIAN-GLIBC: $BIN accepted on debian:bookworm (${{ matrix.arch }})"
-          fi
+          bash qap-compiler/packaging/debian/verify-debian-binary.sh --profile webizen-host --bin "$BIN"
+          mkdir -p dist
+          bash qap-compiler/packaging/debian/build-deb.sh \
+            --profile webizen-host \
+            --arch ${{ matrix.arch }} \
+            --pkg-name webizen-hostd \
+            --version "0.0.41" \
+            --bin "$BIN" \
+            --out-dir dist
 
-      - name: Upload Debian native binary
+      - name: Upload Debian native binary and .deb
         uses: actions/upload-artifact@v4
         with:
           name: webizen-hostd-debian-bookworm-${{ matrix.arch }}
           path: |
-            target-debian-profiles/${{ matrix.rust_target }}/webizen-host/webizen-hostd
-            target-debian-profiles/webizen-host/webizen-hostd
-          if-no-files-found: warn
+            webizen-host/target-debian-profiles/${{ matrix.rust_target }}/webizen-host/webizen-hostd
+            dist/*.deb
+          if-no-files-found: error
