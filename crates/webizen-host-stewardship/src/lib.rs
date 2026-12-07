@@ -24,6 +24,7 @@ use webizen_host_core::{
 
 pub const SUSPENDED_TX_QUEUE_SLOTS: usize = 32;
 
+pub mod anchor_databox_bridge;
 pub mod civics_au_human_rights_observatory;
 pub mod device_mesh_and_vps_trade;
 pub mod village_family_vps;
